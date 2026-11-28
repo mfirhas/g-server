@@ -391,7 +391,7 @@ fn generate_main(servers: &[&crate::server::Server]) -> TokenStream2 {
         let logging_check = if let Some(logging_cfg) = logging_config {
             quote! {
                 let logging_cfg = #logging_cfg;
-                let _is_logging_enable = logging_cfg.enable || (logging_cfg.otel.as_ref().is_some_and(|config| config.enable));
+                let _is_logging_enable = logging_cfg.enable;
                 let _otel_logging_timeout = logging_cfg.otel.as_ref().map(|cfg| cfg.flush_timeout).unwrap_or(std::time::Duration::ZERO);
             }
         } else {
@@ -404,7 +404,7 @@ fn generate_main(servers: &[&crate::server::Server]) -> TokenStream2 {
         let tracing_check = if let Some(tracing_cfg) = tracing_config {
             quote! {
                 let tracing_cfg = #tracing_cfg;
-                let _is_tracing_enable = tracing_cfg.enable || (tracing_cfg.otel.as_ref().is_some_and(|config| config.enable));
+                let _is_tracing_enable = tracing_cfg.enable;
                 let _otel_tracing_timeout = tracing_cfg.otel.as_ref().map(|cfg| cfg.flush_timeout).unwrap_or(std::time::Duration::ZERO);
             }
         } else {
@@ -417,7 +417,7 @@ fn generate_main(servers: &[&crate::server::Server]) -> TokenStream2 {
         let metrics_check = if let Some(metrics_cfg) = metrics_config {
             quote! {
                 let metrics_cfg = #metrics_cfg;
-                let _is_metrics_enable = metrics_cfg.enable || (metrics_cfg.otel.as_ref().is_some_and(|config| config.enable));
+                let _is_metrics_enable = metrics_cfg.enable;
                 let _otel_metrics_timeout = metrics_cfg.otel.as_ref().map(|cfg| cfg.flush_timeout).unwrap_or(std::time::Duration::ZERO);
             }
         } else {
