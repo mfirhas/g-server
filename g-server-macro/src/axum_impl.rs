@@ -440,7 +440,7 @@ fn generate_main(servers: &[&crate::server::Server]) -> TokenStream2 {
         quote! {
             #[cfg(feature = "otel")]
             let mut _otel_logging_provider: Option<g_server::opentelemetry_sdk::logs::SdkLoggerProvider> = None;
-            if logging_cfg.otel.is_some() {
+            if let Some(ref otel) = logging_cfg.otel && otel.enable {
                 #[cfg(feature = "otel")]
                 {
                     _otel_logging_provider = logging_cfg.init_otel(&_otel_config).await.expect("g-server: failed initializing logging otel...");
@@ -460,7 +460,7 @@ fn generate_main(servers: &[&crate::server::Server]) -> TokenStream2 {
         quote! {
             #[cfg(feature = "otel")]
             let mut _otel_tracing_provider: Option<g_server::opentelemetry_sdk::trace::SdkTracerProvider> = None;
-            if tracing_cfg.otel.is_some() {
+            if let Some(ref otel) = tracing_cfg.otel && otel.enable {
                 #[cfg(feature = "otel")]
                 {
                     _otel_tracing_provider = tracing_cfg.init_otel(&_otel_config, _is_logging_enable).await.expect("g-server: failed initializing tracing otel...");
@@ -480,7 +480,7 @@ fn generate_main(servers: &[&crate::server::Server]) -> TokenStream2 {
         quote! {
             #[cfg(feature = "otel")]
             let mut _otel_metrics_provider: Option<g_server::opentelemetry_sdk::metrics::SdkMeterProvider> = None;
-            if metrics_cfg.otel.is_some() {
+            if let Some(ref otel) = metrics_cfg.otel && otel.enable {
                 #[cfg(feature = "otel")]
                 {
                     _otel_metrics_provider = metrics_cfg.init_otel(&_otel_config).await.expect("g-server: failed initializing metrics otel...");
