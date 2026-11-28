@@ -765,21 +765,77 @@ pub struct Logging {
     ) -> std::pin::Pin<
         std::boxed::Box<dyn std::future::Future<Output = Result<(), String>> + Send>,
     >,
+
+    pub otel: Option<OTelLogging>,
+}
+
+impl Default for Logging {
+    fn default() -> Self {
+        Logging {
+            enable: true,
+            level: LogLevel::default(),
+            format: LogFormat::default(),
+            time_offset: LogTimeOffset::default(),
+            target: LogOutput::default(),
+            init_fn: |params| std::boxed::Box::pin(default_logger_init(params)),
+            otel: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct OTelLogging {
+    pub enable: bool,
+    pub endpoint: Option<&'static str>,
+    /// Transport protocol for export
+    pub transport: OTelTransport,
+
+    /// Headers to be sent to otel collector, if needed
+    pub headers: Option<Vec<(String, String)>>,
+    pub resource_attributes: Option<Vec<(&'static str, &'static str)>>,
+
+    /// Buffer the exports in batches
+    pub buffered: bool,
+    pub scheduled_delay: Duration,
+    pub export_timeout: Duration,
+    pub max_queue_size: u32,
+    pub max_export_batch_size: u32,
+
+    /// retry config
+    pub retry: OTelRetry,
+
+    /// Timeout for flush operation before shutting down
+    pub flush_timeout: Duration,
+}
+
+impl Default for OTelLogging {
+    fn default() -> Self {
+        Self {
+            enable: true,
+            endpoint: None,
+            transport: OTelTransport::default(),
+            headers: None,
+            resource_attributes: None,
+            buffered: true,
+            scheduled_delay: Duration::from_millis(5000),
+            export_timeout: Duration::from_millis(5000),
+            max_queue_size: 2048,
+            max_export_batch_size: 512,
+            retry: OTelRetry::default(),
+            flush_timeout: Duration::from_millis(10_000),
+        }
+    }
 }
 
 impl Logging {
-    pub async fn init(
-        &self,
-        is_tracing_enable: bool,
-        is_otel_tracing_enable: bool,
-    ) -> Result<(), String> {
+    pub async fn init(&self, is_tracing_enable: bool) -> Result<(), String> {
         if !self.enable {
             return Ok(());
         }
 
         println!("g-server: initializing logging...");
 
-        if !is_tracing_enable && !is_otel_tracing_enable {
+        if !is_tracing_enable {
             crate::tracing::subscriber::set_global_default(
                 crate::tracing::subscriber::NoSubscriber::default(),
             )
@@ -808,15 +864,17 @@ impl Logging {
             return Ok(None);
         }
 
-        let Some(config) = otel_config.as_ref() else {
+        let Some(config) = self.otel.as_ref() else {
             return Ok(None);
         };
 
-        if !config.enable || !config.logging.enable {
+        let otel_cfg = otel_config.clone().unwrap_or(OTel::default());
+
+        if !config.enable || !config.enable {
             return Ok(None);
         }
 
-        if config.logging.endpoint.is_none() {
+        if config.endpoint.is_none() {
             println!("g-server: otel logging endpoint is not set, no initialization...");
             return Ok(None);
         }
@@ -830,11 +888,11 @@ impl Logging {
             .with_max_jitter(config.retry.max_jitter);
 
         // Build the OTLP log exporter.
-        let exporter = match config.logging.transport {
+        let exporter = match config.transport {
             OTelTransport::Http => {
                 let mut builder = opentelemetry_otlp::LogExporter::builder().with_http();
 
-                if let Some(endpoint) = config.logging.endpoint {
+                if let Some(endpoint) = config.endpoint {
                     builder = builder.with_endpoint(endpoint);
                 }
 
@@ -851,7 +909,7 @@ impl Logging {
             OTelTransport::Grpc => {
                 let mut builder = opentelemetry_otlp::LogExporter::builder().with_tonic();
 
-                if let Some(endpoint) = config.logging.endpoint {
+                if let Some(endpoint) = config.endpoint {
                     builder = builder.with_endpoint(endpoint);
                 }
 
@@ -882,14 +940,14 @@ impl Logging {
         // Build the OpenTelemetry resource.
         let mut attributes = vec![KeyValue::new(
             "service.name",
-            config.service_name.to_owned(),
+            otel_cfg.service_name.to_owned(),
         )];
 
-        if let Some(version) = config.service_version {
+        if let Some(version) = otel_cfg.service_version {
             attributes.push(KeyValue::new("service.version", version.to_owned()));
         }
 
-        if let Some(environment) = config.environment {
+        if let Some(environment) = otel_cfg.environment {
             attributes.push(KeyValue::new(
                 "deployment.environment.name",
                 environment.to_owned(),
@@ -1031,19 +1089,6 @@ pub async fn default_logger_init(params: LoggerInitParams) -> Result<(), String>
     builder.try_init().map_err(|err| err.to_string())
 }
 
-impl Default for Logging {
-    fn default() -> Self {
-        Logging {
-            enable: true,
-            level: LogLevel::default(),
-            format: LogFormat::default(),
-            time_offset: LogTimeOffset::default(),
-            target: LogOutput::default(),
-            init_fn: |params| std::boxed::Box::pin(default_logger_init(params)),
-        }
-    }
-}
-
 /// Tracing configs
 #[derive(Debug, Clone)]
 pub struct Tracing {
@@ -1078,6 +1123,8 @@ pub struct Tracing {
     pub capture_log: bool,
 
     pub correlation_id: CorrelationId,
+
+    pub otel: Option<OTelTracing>,
 }
 
 impl Default for Tracing {
@@ -1090,16 +1137,63 @@ impl Default for Tracing {
             target: LogOutput::default(),
             capture_log: false,
             correlation_id: CorrelationId::default(),
+            otel: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct OTelTracing {
+    pub enable: bool,
+    pub endpoint: Option<&'static str>,
+    pub sampling_strategy: OTelTracingSamplingStrategy,
+    /// `true`: accept traceparent header, connecting multiple distributed traces.
+    /// `false`: traces are isolated, no inbound, no outbound.
+    pub distributed: bool,
+    /// Transport protocol for export
+    pub transport: OTelTransport,
+
+    /// Headers to be sent to otel collector, if needed
+    pub headers: Option<Vec<(String, String)>>,
+    pub resource_attributes: Option<Vec<(&'static str, &'static str)>>,
+
+    /// Buffer the exports in batches
+    pub buffered: bool,
+    pub scheduled_delay: std::time::Duration,
+    pub export_timeout: std::time::Duration,
+    pub max_queue_size: u32,
+    pub max_export_batch_size: u32,
+
+    /// retry config
+    pub retry: OTelRetry,
+
+    /// Timeout for flush operation before shutting down
+    pub flush_timeout: Duration,
+}
+
+impl Default for OTelTracing {
+    fn default() -> Self {
+        Self {
+            enable: true,
+            endpoint: None,
+            sampling_strategy: OTelTracingSamplingStrategy::default(),
+            distributed: true,
+            transport: OTelTransport::default(),
+            headers: None,
+            resource_attributes: None,
+            buffered: true,
+            scheduled_delay: std::time::Duration::from_millis(5000),
+            export_timeout: std::time::Duration::from_millis(5000),
+            max_queue_size: 2048,
+            max_export_batch_size: 512,
+            retry: OTelRetry::default(),
+            flush_timeout: Duration::from_millis(10_000),
         }
     }
 }
 
 impl Tracing {
-    pub async fn init(
-        &self,
-        is_logging_enable: bool,
-        is_otel_logging_enable: bool,
-    ) -> Result<(), String> {
+    pub async fn init(&self, is_logging_enable: bool) -> Result<(), String> {
         use crate::tracing;
         use crate::tracing_subscriber::{self, layer::SubscriberExt};
         use std::io::IsTerminal;
@@ -1250,7 +1344,7 @@ impl Tracing {
             }
         };
 
-        if self.capture_log && !is_logging_enable && !is_otel_logging_enable {
+        if self.capture_log && !is_logging_enable {
             crate::tracing_log::LogTracer::init().map_err(|err| err.to_string())?
         }
 
@@ -1281,15 +1375,17 @@ impl Tracing {
             return Ok(None);
         }
 
-        let Some(config) = otel_config.as_ref() else {
+        let Some(config) = self.otel.as_ref() else {
             return Ok(None);
         };
 
-        if !config.enable || !config.tracing.enable {
+        let otel_cfg = otel_config.clone().unwrap_or(OTel::default());
+
+        if !config.enable || !config.enable {
             return Ok(None);
         }
 
-        if config.tracing.endpoint.is_none() {
+        if config.endpoint.is_none() {
             println!("g-server: otel tracing endpoint is not set, no initialization...");
             return Ok(None);
         }
@@ -1303,11 +1399,11 @@ impl Tracing {
             .with_max_jitter(config.retry.max_jitter);
 
         // Build the OTLP span exporter.
-        let exporter = match &config.tracing.transport {
+        let exporter = match &config.transport {
             OTelTransport::Http => {
                 let mut builder = opentelemetry_otlp::SpanExporter::builder().with_http();
 
-                if let Some(endpoint) = config.tracing.endpoint {
+                if let Some(endpoint) = config.endpoint {
                     builder = builder.with_endpoint(endpoint);
                 }
 
@@ -1324,7 +1420,7 @@ impl Tracing {
             OTelTransport::Grpc => {
                 let mut builder = opentelemetry_otlp::SpanExporter::builder().with_tonic();
 
-                if let Some(endpoint) = config.tracing.endpoint {
+                if let Some(endpoint) = config.endpoint {
                     builder = builder.with_endpoint(endpoint);
                 }
 
@@ -1355,14 +1451,14 @@ impl Tracing {
         // Build the OpenTelemetry resource.
         let mut attributes = vec![KeyValue::new(
             "service.name",
-            config.service_name.to_owned(),
+            otel_cfg.service_name.to_owned(),
         )];
 
-        if let Some(version) = config.service_version {
+        if let Some(version) = otel_cfg.service_version {
             attributes.push(KeyValue::new("service.version", version.to_owned()));
         }
 
-        if let Some(environment) = config.environment {
+        if let Some(environment) = otel_cfg.environment {
             attributes.push(KeyValue::new(
                 "deployment.environment.name",
                 environment.to_owned(),
@@ -1380,7 +1476,7 @@ impl Tracing {
         let resource = Resource::builder().with_attributes(attributes).build();
 
         // Configure the sampling strategy.
-        let sampler = match config.tracing.sampling_strategy {
+        let sampler = match config.sampling_strategy {
             OTelTracingSamplingStrategy::AlwaysOn => Sampler::AlwaysOn,
 
             OTelTracingSamplingStrategy::AlwaysOff => Sampler::AlwaysOff,
@@ -1447,7 +1543,7 @@ impl Tracing {
         // When enabled, extract and inject W3C Trace Context in middleware.
         // When disabled, middleware must not extract or inject distributed
         // trace context.
-        if config.tracing.distributed {
+        if config.distributed {
             global::set_text_map_propagator(TraceContextPropagator::new());
         }
 
@@ -1619,9 +1715,67 @@ pub struct Metrics {
 
     /// `init()` function to initializes the metrics recorder
     pub init_fn: Option<
-        fn()
-            -> std::pin::Pin<std::boxed::Box<dyn std::future::Future<Output = Result<(), String>>>>,
+        fn() -> std::pin::Pin<
+            std::boxed::Box<dyn std::future::Future<Output = Result<(), String>> + Send>,
+        >,
     >,
+
+    pub otel: Option<OTelMetrics>,
+}
+
+impl Default for Metrics {
+    fn default() -> Self {
+        Self {
+            enable: true,
+            system_metrics: SystemMetrics::default(),
+            app_metrics: AppMetrics::default(),
+            prometheus: None,
+            init_fn: None,
+            otel: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct OTelMetrics {
+    pub enable: bool,
+    pub endpoint: Option<&'static str>,
+    pub temporality: Temporality,
+    pub aggregation: Option<BucketHistogram>,
+    /// Transport protocol for export
+    pub transport: OTelTransport,
+
+    /// Headers to be sent to otel collector, if needed
+    pub headers: Option<Vec<(String, String)>>,
+    pub resource_attributes: Option<Vec<(&'static str, &'static str)>>,
+
+    pub scheduled_delay: std::time::Duration,
+    pub export_timeout: std::time::Duration,
+
+    /// retry config
+    pub retry: OTelRetry,
+
+    /// Timeout for flush operation before shutting down
+    pub flush_timeout: Duration,
+}
+
+impl Default for OTelMetrics {
+    fn default() -> Self {
+        Self {
+            enable: true,
+            endpoint: None,
+            temporality: Temporality::default(),
+            aggregation: None,
+            transport: OTelTransport::default(),
+
+            headers: None,
+            resource_attributes: None,
+            scheduled_delay: std::time::Duration::from_millis(5000),
+            export_timeout: std::time::Duration::from_millis(5000),
+            retry: OTelRetry::default(),
+            flush_timeout: Duration::from_millis(10_000),
+        }
+    }
 }
 
 impl Metrics {
@@ -1743,22 +1897,24 @@ impl Metrics {
             return Ok(None);
         }
 
-        let Some(config) = otel_config.as_ref() else {
+        let Some(config) = self.otel.as_ref() else {
             return Ok(None);
         };
 
-        if !config.enable || !config.metrics.enable {
+        let otel_cfg = otel_config.clone().unwrap_or(OTel::default());
+
+        if !config.enable || !config.enable {
             return Ok(None);
         }
 
-        if config.metrics.endpoint.is_none() {
+        if config.endpoint.is_none() {
             println!("g-server: otel metrics endpoint is not set, no initialization...");
             return Ok(None);
         }
 
         println!("g-server: initializing OTel metrics...");
 
-        let m = &config.metrics;
+        let m = config;
 
         let temporality = match m.temporality {
             Temporality::Cumulative => SdkTemporality::Cumulative,
@@ -1772,7 +1928,7 @@ impl Metrics {
             .with_max_jitter(config.retry.max_jitter);
 
         // ---- Exporter -------------------------------------------------------
-        let exporter = match config.metrics.transport {
+        let exporter = match config.transport {
             OTelTransport::Grpc => {
                 let mut b = MetricExporter::builder()
                     .with_tonic()
@@ -1826,10 +1982,10 @@ impl Metrics {
 
         // ---- Resource -------------------------------------------------------
         let mut attrs: Vec<KeyValue> = Vec::new();
-        if let Some(v) = config.service_version {
+        if let Some(v) = otel_cfg.service_version {
             attrs.push(KeyValue::new("service.version", v));
         }
-        if let Some(env) = config.environment {
+        if let Some(env) = otel_cfg.environment {
             attrs.push(KeyValue::new("deployment.environment.name", env));
         }
         if let Some(extra) = &config.resource_attributes {
@@ -1837,7 +1993,7 @@ impl Metrics {
         }
 
         let resource = Resource::builder()
-            .with_service_name(config.service_name)
+            .with_service_name(otel_cfg.service_name)
             .with_attributes(attrs)
             .build();
 
@@ -1958,18 +2114,6 @@ fn record(cfg: &MetricsConfig, value: f64) {
         MetricType::Gauge => metrics::gauge!(cfg.name, labels).set(value),
         MetricType::Counter => metrics::counter!(cfg.name, labels).increment(value as u64),
         MetricType::Histogram => metrics::histogram!(cfg.name, labels).record(value),
-    }
-}
-
-impl Default for Metrics {
-    fn default() -> Self {
-        Self {
-            enable: true,
-            system_metrics: SystemMetrics::default(),
-            app_metrics: AppMetrics::default(),
-            prometheus: None,
-            init_fn: None,
-        }
     }
 }
 
@@ -2344,15 +2488,6 @@ impl Default for Prometheus {
 
 #[derive(Debug, Clone)]
 pub struct OTel {
-    /// Enable otel
-    pub enable: bool,
-    /// Logging otel config
-    pub logging: OTelLogging,
-    /// Tracing otel config
-    pub tracing: OTelTracing,
-    /// Metrics otel config
-    pub metrics: OTelMetrics,
-
     // ignored for now
     // pub tls_collector: todo!("mTLS config for authenticated otel collector"),
     /// Service name
@@ -2361,44 +2496,14 @@ pub struct OTel {
     pub service_version: Option<&'static str>,
     /// Environment
     pub environment: Option<&'static str>,
-
-    /// Headers to be sent to otel collector, if needed
-    pub headers: Option<Vec<(String, String)>>,
-    pub resource_attributes: Option<Vec<(&'static str, &'static str)>>,
-
-    /// Buffer the exports in batches
-    pub buffered: bool,
-    pub scheduled_delay: std::time::Duration,
-    pub export_timeout: std::time::Duration,
-    pub max_queue_size: u32,
-    pub max_export_batch_size: u32,
-
-    /// retry config
-    pub retry: OTelRetry,
-
-    /// Timeout for flush operation before shutting down
-    pub flush_timeout: Duration,
 }
 
 impl Default for OTel {
     fn default() -> Self {
         Self {
-            enable: true,
-            logging: OTelLogging::default(),
-            tracing: OTelTracing::default(),
-            metrics: OTelMetrics::default(),
             service_name: "g-server",
             service_version: None,
             environment: None,
-            headers: None,
-            resource_attributes: None,
-            buffered: true,
-            scheduled_delay: std::time::Duration::from_millis(5000),
-            export_timeout: std::time::Duration::from_millis(5000),
-            max_queue_size: 2048,
-            max_export_batch_size: 512,
-            retry: OTelRetry::default(),
-            flush_timeout: Duration::from_millis(10_000),
         }
     }
 }
@@ -2419,70 +2524,6 @@ pub enum OTelTransport {
     Http,
     #[default]
     Grpc,
-}
-
-#[derive(Debug, Clone)]
-pub struct OTelLogging {
-    pub enable: bool,
-    pub endpoint: Option<&'static str>,
-    /// Transport protocol for export
-    pub transport: OTelTransport,
-}
-
-impl Default for OTelLogging {
-    fn default() -> Self {
-        Self {
-            enable: true,
-            endpoint: None,
-            transport: OTelTransport::default(),
-        }
-    }
-}
-
-#[derive(Debug, Clone)]
-pub struct OTelTracing {
-    pub enable: bool,
-    pub endpoint: Option<&'static str>,
-    pub sampling_strategy: OTelTracingSamplingStrategy,
-    /// `true`: accept traceparent header, connecting multiple distributed traces.
-    /// `false`: traces are isolated, no inbound, no outbound.
-    pub distributed: bool,
-    /// Transport protocol for export
-    pub transport: OTelTransport,
-}
-
-impl Default for OTelTracing {
-    fn default() -> Self {
-        Self {
-            enable: true,
-            endpoint: None,
-            sampling_strategy: OTelTracingSamplingStrategy::default(),
-            distributed: true,
-            transport: OTelTransport::default(),
-        }
-    }
-}
-
-#[derive(Debug, Clone)]
-pub struct OTelMetrics {
-    pub enable: bool,
-    pub endpoint: Option<&'static str>,
-    pub temporality: Temporality,
-    pub aggregation: Option<BucketHistogram>,
-    /// Transport protocol for export
-    pub transport: OTelTransport,
-}
-
-impl Default for OTelMetrics {
-    fn default() -> Self {
-        Self {
-            enable: true,
-            endpoint: None,
-            temporality: Temporality::default(),
-            aggregation: None,
-            transport: OTelTransport::default(),
-        }
-    }
 }
 
 #[derive(Debug, Clone, Copy, Default)]

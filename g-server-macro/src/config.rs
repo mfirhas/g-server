@@ -913,6 +913,20 @@ fn parse_logging(ident: &Ident, input: ParseStream<'_>) -> Result<Expr> {
                     __logging.init_fn = |params| std::boxed::Box::pin(#init_path(params));
                 });
             }
+            "otel" => {
+                if !cfg!(feature = "otel") {
+                    return Err(syn::Error::new(
+                        field.span(),
+                        "`otel` requires feature `otel`",
+                    ));
+                }
+
+                let otel = parse_otel_logging(&content)?;
+
+                updates.push(quote::quote! {
+                    __logging.otel = Some(#otel);
+                });
+            }
             _ => {
                 return Err(syn::Error::new(
                     field.span(),
@@ -1076,6 +1090,20 @@ fn parse_tracing(ident: &Ident, input: ParseStream<'_>) -> Result<Expr> {
                     __tracing.correlation_id = #value;
                 });
             }
+            "otel" => {
+                if !cfg!(feature = "otel") {
+                    return Err(syn::Error::new(
+                        field.span(),
+                        "`otel` requires feature `otel`",
+                    ));
+                }
+
+                let otel = parse_otel_tracing(&content)?;
+
+                updates.push(quote::quote! {
+                    __tracing.otel = Some(#otel);
+                });
+            }
             _ => {
                 return Err(syn::Error::new(
                     field.span(),
@@ -1166,6 +1194,27 @@ fn parse_metrics(ident: &Ident, input: ParseStream<'_>) -> Result<Expr> {
 
                 updates.push(quote::quote! {
                     __metrics.prometheus = #prometheus;
+                });
+            }
+            "init" => {
+                let init_path: syn::Path = content.parse()?;
+
+                updates.push(quote::quote! {
+                    __metrics.init_fn = Some(|| std::boxed::Box::pin(#init_path()));
+                });
+            }
+            "otel" => {
+                if !cfg!(feature = "otel") {
+                    return Err(syn::Error::new(
+                        field.span(),
+                        "`otel` requires feature `otel`",
+                    ));
+                }
+
+                let otel = parse_otel_metrics(&content)?;
+
+                updates.push(quote::quote! {
+                    __metrics.otel = Some(#otel);
                 });
             }
             _ => {
@@ -1653,26 +1702,11 @@ pub(crate) fn parse_otel(_ident: &Ident, input: ParseStream<'_>) -> Result<Expr>
         content.parse::<Token![:]>()?;
 
         let value = match field.to_string().as_str() {
-            "enable" | "service_name" => content.parse::<Expr>()?,
-            "headers" => parse_otel_string_pairs(&content, true)?,
-            "resource_attributes" => parse_otel_string_pairs(&content, false)?,
-
+            "service_name" => content.parse::<Expr>()?,
             "service_version" | "environment" => {
                 let value: Expr = content.parse()?;
                 syn::parse_quote!(Some(#value))
             }
-
-            "scheduled_delay" | "export_timeout" | "flush_timeout" => {
-                let millis: Expr = content.parse()?;
-                syn::parse_quote!(std::time::Duration::from_millis(#millis))
-            }
-
-            "buffered" | "max_queue_size" | "max_export_batch_size" => content.parse::<Expr>()?,
-
-            "logging" => parse_otel_logging(&content)?,
-            "tracing" => parse_otel_tracing(&content)?,
-            "metrics" => parse_otel_metrics(&content)?,
-
             _ => {
                 return Err(syn::Error::new(field.span(), "invalid OTel config field"));
             }
@@ -1727,6 +1761,13 @@ fn parse_otel_logging(input: ParseStream<'_>) -> Result<Expr> {
                     }
                 }
             }
+            "headers" => parse_otel_string_pairs(&content, true)?,
+            "resource_attributes" => parse_otel_string_pairs(&content, false)?,
+            "scheduled_delay" | "export_timeout" | "flush_timeout" => {
+                let millis: Expr = content.parse()?;
+                syn::parse_quote!(std::time::Duration::from_millis(#millis))
+            }
+            "buffered" | "max_queue_size" | "max_export_batch_size" => content.parse::<Expr>()?,
             _ => {
                 return Err(syn::Error::new(
                     field.span(),
@@ -1786,6 +1827,13 @@ fn parse_otel_tracing(input: ParseStream<'_>) -> Result<Expr> {
                     }
                 }
             }
+            "headers" => parse_otel_string_pairs(&content, true)?,
+            "resource_attributes" => parse_otel_string_pairs(&content, false)?,
+            "scheduled_delay" | "export_timeout" | "flush_timeout" => {
+                let millis: Expr = content.parse()?;
+                syn::parse_quote!(std::time::Duration::from_millis(#millis))
+            }
+            "buffered" | "max_queue_size" | "max_export_batch_size" => content.parse::<Expr>()?,
             _ => {
                 return Err(syn::Error::new(
                     field.span(),
@@ -1861,6 +1909,12 @@ fn parse_otel_metrics(input: ParseStream<'_>) -> Result<Expr> {
                         ));
                     }
                 }
+            }
+            "headers" => parse_otel_string_pairs(&content, true)?,
+            "resource_attributes" => parse_otel_string_pairs(&content, false)?,
+            "scheduled_delay" | "export_timeout" | "flush_timeout" => {
+                let millis: Expr = content.parse()?;
+                syn::parse_quote!(std::time::Duration::from_millis(#millis))
             }
             _ => {
                 return Err(syn::Error::new(

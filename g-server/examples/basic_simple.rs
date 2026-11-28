@@ -151,7 +151,7 @@ gserver! {
         app_context: Context,
         config: {
             logging: {
-                enable: false
+                enable: true
                 format: json,
                 target: stderr,
             }
@@ -173,23 +173,7 @@ gserver! {
                 // prometheus: {},
             }
             otel: {
-                enable: true
-                buffered: true
-                logging: {
-                    enable: false
-                    endpoint: "http://localhost:3100/otlp/v1/logs"
-                    transport: http
-                }
-                tracing: {
-                    enable: true
-                    endpoint: "http://localhost:4318/v1/traces"
-                    transport: http
-                }
-                metrics: {
-                    enable: true
-                    endpoint: "http://localhost:9090/api/v1/otlp/v1/metrics"
-                    transport: http
-                }
+                service_name: "testing_with_handler"
             }
             request_id: {
                 header: HDR,

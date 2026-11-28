@@ -192,37 +192,23 @@ fn generate_main(servers: &[&crate::server::Server]) -> TokenStream2 {
         let tls_grace_handle_clone = tls_grace_handle.1;
         let tls_grace_handle_shutdown = tls_grace_handle.2;
 
-        let graceful_shutdown_handler = {
-            let graceful_shutdown_handler = if let Some(otel_config) =
-                servers.iter().find_map(|server| {
-                    server
-                        .body
-                        .config
-                        .iter()
-                        .find(|config| config.name == crate::config::CONFIG_FIELD_OTEL)
-                        .map(|cfg| &cfg.value)
-                }) {
+        let graceful_shutdown_handler = if cfg!(feature = "otel") {
+            quote! {
+                #[cfg(feature = "otel")]
                 {
-                    quote! {
-                        #[cfg(feature = "otel")]
-                        {
-                            (#grace_cfg).graceful_shutdown_with_otel(
-                                app_contexts.clone(),
-                                (#otel_config).flush_timeout,
-                                logging_otel_provider,
-                                tracing_otel_provider,
-                                metrics_otel_provider,
-                            ).await;
-                        }
-                    }
+                    (#grace_cfg).graceful_shutdown_with_otel(
+                        app_contexts.clone(),
+                        _otel_flush_timeout,
+                        _otel_logging_provider,
+                        _otel_tracing_provider,
+                        _otel_metrics_provider,
+                    ).await;
                 }
-            } else {
-                quote! {
-                    (#grace_cfg).graceful_shutdown(app_contexts.clone()).await;
-                }
-            };
-
-            graceful_shutdown_handler
+            }
+        } else {
+            quote! {
+                (#grace_cfg).graceful_shutdown(app_contexts.clone()).await;
+            }
         };
 
         quote! {
@@ -355,160 +341,159 @@ fn generate_main(servers: &[&crate::server::Server]) -> TokenStream2 {
         }
     });
 
-    let logging_tracing_metrics_otel_checks = {
-        let logging_config = servers.iter().find_map(|server| {
-            server
-                .body
-                .config
-                .iter()
-                .find(|config| config.name == crate::config::CONFIG_FIELD_LOGGING)
-                .map(|cfg| &cfg.value)
-        });
+    let logging_config = servers.iter().find_map(|server| {
+        server
+            .body
+            .config
+            .iter()
+            .find(|config| config.name == crate::config::CONFIG_FIELD_LOGGING)
+            .map(|cfg| &cfg.value)
+    });
 
-        let tracing_config = servers.iter().find_map(|server| {
-            server
-                .body
-                .config
-                .iter()
-                .find(|config| config.name == crate::config::CONFIG_FIELD_TRACING)
-                .map(|cfg| &cfg.value)
-        });
+    let tracing_config = servers.iter().find_map(|server| {
+        server
+            .body
+            .config
+            .iter()
+            .find(|config| config.name == crate::config::CONFIG_FIELD_TRACING)
+            .map(|cfg| &cfg.value)
+    });
 
-        let metrics_config = servers.iter().find_map(|server| {
-            server
-                .body
-                .config
-                .iter()
-                .find(|config| config.name == crate::config::CONFIG_FIELD_METRICS)
-                .map(|cfg| &cfg.value)
-        });
+    let metrics_config = servers.iter().find_map(|server| {
+        server
+            .body
+            .config
+            .iter()
+            .find(|config| config.name == crate::config::CONFIG_FIELD_METRICS)
+            .map(|cfg| &cfg.value)
+    });
 
-        let otel_config = servers.iter().find_map(|server| {
-            server
-                .body
-                .config
-                .iter()
-                .find(|config| config.name == crate::config::CONFIG_FIELD_OTEL)
-                .map(|cfg| &cfg.value)
-        });
+    let otel_config = servers.iter().find_map(|server| {
+        server
+            .body
+            .config
+            .iter()
+            .find(|config| config.name == crate::config::CONFIG_FIELD_OTEL)
+            .map(|cfg| &cfg.value)
+    });
 
-        let init_checks_state = quote! {
-            let mut is_init_logging = false;
-            let mut is_init_tracing = false;
-            let mut is_init_metrics = false;
-            let mut is_init_otel_logging = false;
-            let mut is_init_otel_tracing = false;
-            let mut is_init_otel_metrics = false;
-
-            let mut logging_config = g_server::config::Logging::default();
-            let mut tracing_config = g_server::config::Tracing::default();
-            let mut metrics_config = g_server::config::Metrics::default();
-        };
-
-        let check_otel = if let Some(otel_cfg) = otel_config {
+    let logging_tracing_checks = {
+        let otel_cfg = if let Some(otel_cfg) = otel_config {
             quote! {
-                let otel_cfg = #otel_cfg;
-                if otel_cfg.enable {
-                    if otel_cfg.logging.enable {
-                        is_init_logging = false;
-                        is_init_otel_logging = true;
-                    }
-                    if otel_cfg.tracing.enable {
-                        is_init_tracing = false;
-                        is_init_otel_tracing = true;
-                    }
-                    if otel_cfg.metrics.enable {
-                        is_init_metrics = false;
-                        is_init_otel_metrics = true;
-                    }
-                }
-                let otel_config = Some(otel_cfg);
+                let _otel_config = Some(#otel_cfg);
             }
         } else {
             quote! {
-                let otel_config: Option<g_server::config::OTel> = None;
+                let _otel_config: Option<g_server::config::OTel> = None;
             }
         };
 
-        let check_logging = if let Some(logging_cfg) = logging_config {
+        let logging_check = if let Some(logging_cfg) = logging_config {
             quote! {
-                logging_config = #logging_cfg;
-                if logging_config.enable && !is_init_otel_logging {
-                    is_init_logging = true;
-                }
+                let logging_cfg = #logging_cfg;
+                let _is_logging_enable = logging_cfg.enable || (logging_cfg.otel.as_ref().is_some_and(|config| config.enable));
+                let _otel_logging_timeout = logging_cfg.otel.as_ref().map(|cfg| cfg.flush_timeout).unwrap_or(std::time::Duration::ZERO);
             }
         } else {
-            quote! {}
+            quote! {
+                let _is_logging_enable = false;
+                let _otel_logging_timeout = std::time::Duration::ZERO;
+            }
         };
 
-        let check_tracing = if let Some(tracing_cfg) = tracing_config {
+        let tracing_check = if let Some(tracing_cfg) = tracing_config {
             quote! {
-                tracing_config = #tracing_cfg;
-                if tracing_config.enable && !is_init_otel_tracing {
-                    is_init_tracing = true;
-                }
+                let tracing_cfg = #tracing_cfg;
+                let _is_tracing_enable = tracing_cfg.enable || (tracing_cfg.otel.as_ref().is_some_and(|config| config.enable));
+                let _otel_tracing_timeout = tracing_cfg.otel.as_ref().map(|cfg| cfg.flush_timeout).unwrap_or(std::time::Duration::ZERO);
             }
         } else {
-            quote! {}
+            quote! {
+                let _is_tracing_enable = false;
+                let _otel_tracing_timeout = std::time::Duration::ZERO;
+            }
         };
 
-        let check_metrics = if let Some(metrics_cfg) = metrics_config {
+        let metrics_check = if let Some(metrics_cfg) = metrics_config {
             quote! {
-                metrics_config = #metrics_cfg;
-                if metrics_config.enable && !is_init_otel_metrics {
-                    is_init_metrics = true;
-                }
+                let metrics_cfg = #metrics_cfg;
+                let _is_metrics_enable = metrics_cfg.enable || (metrics_cfg.otel.as_ref().is_some_and(|config| config.enable));
+                let _otel_metrics_timeout = metrics_cfg.otel.as_ref().map(|cfg| cfg.flush_timeout).unwrap_or(std::time::Duration::ZERO);
             }
         } else {
-            quote! {}
+            quote! {
+                let _is_metrics_enable = false;
+                let _otel_metrics_timeout = std::time::Duration::ZERO;
+            }
         };
 
         quote! {
-            #init_checks_state
-            #check_otel
-            #check_logging
-            #check_tracing
-            #check_metrics
+            #otel_cfg
+            #logging_check
+            #tracing_check
+            #metrics_check
+            let _otel_flush_timeout = _otel_logging_timeout.max(_otel_tracing_timeout).max(_otel_metrics_timeout);
         }
     };
 
-    let logging_init = quote! {
-        if is_init_logging {
-            logging_config.init(is_init_tracing, is_init_otel_tracing).await.expect("g-server: failed initializing logging...");
+    let logging_init = if logging_config.is_some() {
+        quote! {
+            #[cfg(feature = "otel")]
+            let mut _otel_logging_provider: Option<g_server::opentelemetry_sdk::logs::SdkLoggerProvider> = None;
+            if logging_cfg.otel.is_some() {
+                #[cfg(feature = "otel")]
+                {
+                    _otel_logging_provider = logging_cfg.init_otel(&_otel_config).await.expect("g-server: failed initializing logging otel...");
+                }
+            } else {
+                logging_cfg.init(_is_tracing_enable).await.expect("g-server: failed initializing logging...");
+            }
+        }
+    } else {
+        quote! {
+            #[cfg(feature = "otel")]
+            let mut _otel_logging_provider: Option<g_server::opentelemetry_sdk::logs::SdkLoggerProvider> = None;
         }
     };
 
-    let tracing_init = quote! {
-        if is_init_tracing {
-            tracing_config.init(is_init_logging, is_init_otel_logging).await.expect("g-server: failed initializing tracing...");
+    let tracing_init = if tracing_config.is_some() {
+        quote! {
+            #[cfg(feature = "otel")]
+            let mut _otel_tracing_provider: Option<g_server::opentelemetry_sdk::trace::SdkTracerProvider> = None;
+            if tracing_cfg.otel.is_some() {
+                #[cfg(feature = "otel")]
+                {
+                    _otel_tracing_provider = tracing_cfg.init_otel(&_otel_config, _is_logging_enable).await.expect("g-server: failed initializing tracing otel...");
+                }
+            } else {
+                tracing_cfg.init(_is_logging_enable).await.expect("g-server: failed initializing tracing...");
+            }
+        }
+    } else {
+        quote! {
+            #[cfg(feature = "otel")]
+            let mut _otel_tracing_provider: Option<g_server::opentelemetry_sdk::trace::SdkTracerProvider> = None;
         }
     };
 
-    let metrics_init = quote! {
-        if is_init_metrics {
-            metrics_config.init().await.expect("g-server: failed initializing metrics...");
+    let metrics_init = if metrics_config.is_some() {
+        quote! {
+            #[cfg(feature = "otel")]
+            let mut _otel_metrics_provider: Option<g_server::opentelemetry_sdk::metrics::SdkMeterProvider> = None;
+            if metrics_cfg.otel.is_some() {
+                #[cfg(feature = "otel")]
+                {
+                    _otel_metrics_provider = metrics_cfg.init_otel(&_otel_config).await.expect("g-server: failed initializing metrics otel...");
+                }
+            } else {
+                metrics_cfg.init().await.expect("g-server: failed initializing metrics...");
+            }
         }
-    };
-
-    let otel_init = quote! {
-        #[cfg(feature = "otel")]
-        let logging_otel_provider = if is_init_otel_logging {
-            logging_config.init_otel(&otel_config).await.expect("g-server: failed initializing logging otel...")
-        } else {
-            None
-        };
-        #[cfg(feature = "otel")]
-        let tracing_otel_provider = if is_init_otel_tracing {
-            tracing_config.init_otel(&otel_config, (is_init_logging || is_init_otel_logging)).await.expect("g-server: failed initializing tracing otel...")
-        } else {
-            None
-        };
-        #[cfg(feature = "otel")]
-        let metrics_otel_provider = if is_init_otel_metrics {
-            metrics_config.init_otel(&otel_config).await.expect("g-server: failed initializing metrics otel...")
-        } else {
-            None
-        };
+    } else {
+        quote! {
+            #[cfg(feature = "otel")]
+            let mut _otel_metrics_provider: Option<g_server::opentelemetry_sdk::metrics::SdkMeterProvider> = None;
+        }
     };
 
     quote! {
@@ -518,19 +503,17 @@ fn generate_main(servers: &[&crate::server::Server]) -> TokenStream2 {
 
             #(#initializers)*
 
-            #(#listeners)*
-
-            #logging_tracing_metrics_otel_checks
+            #logging_tracing_checks
 
             #logging_init
             #tracing_init
             #metrics_init
 
-            #otel_init
-
-            #grace_shutdown_canc_token
+            #(#listeners)*
 
             #(#tls_config)*
+
+            #grace_shutdown_canc_token
 
             g_server::tokio::try_join!(
                 #(#serves),*
@@ -563,8 +546,8 @@ fn generate_global_infra_middlewares() -> TokenStream2 {
 
             if let Some(ref tracing_cfg) = global_config.tracing {
                 #[cfg(feature = "otel")]
-                let distributed_tracing_enable = if let Some(ref otel_cfg) = global_config.otel {
-                    otel_cfg.tracing.distributed
+                let distributed_tracing_enable = if let Some(ref otel_cfg) = tracing_cfg.otel {
+                    otel_cfg.distributed
                 } else {
                     false
                 };
@@ -739,8 +722,8 @@ fn generate_route_infra_middlewares() -> TokenStream2 {
 
             if let Some(ref tracing_cfg) = config.tracing {
                 #[cfg(feature = "otel")]
-                let distributed_tracing_enable = if let Some(ref otel_cfg) = config.otel {
-                    otel_cfg.tracing.distributed
+                let distributed_tracing_enable = if let Some(ref otel_cfg) = tracing_cfg.otel {
+                    otel_cfg.distributed
                 } else {
                     false
                 };
