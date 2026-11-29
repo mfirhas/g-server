@@ -35,6 +35,6 @@
 - Dependency: reqwest-blocking-client
 - Status: ✅
 - Desc: metrics show up in prometheus dashboard
-- Note: putting invalid endpoint: requests work normal, just no metrics recorded, with logs telling not found endpoint.
+- Note: putting invalid endpoint: requests work normal, just no metrics recorded, with traces telling not found endpoint(404).
 
 
