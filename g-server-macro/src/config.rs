@@ -1767,7 +1767,8 @@ fn parse_otel_logging(input: ParseStream<'_>) -> Result<Expr> {
                 let millis: Expr = content.parse()?;
                 syn::parse_quote!(std::time::Duration::from_millis(#millis))
             }
-            "buffered" | "max_queue_size" | "max_export_batch_size" => content.parse::<Expr>()?,
+            // "buffered" => content.parse::<Expr>()?, // false -> SimpleLogProcessor can't process logs in tokio context
+            "max_queue_size" | "max_export_batch_size" => content.parse::<Expr>()?,
             _ => {
                 return Err(syn::Error::new(
                     field.span(),
@@ -1833,7 +1834,8 @@ fn parse_otel_tracing(input: ParseStream<'_>) -> Result<Expr> {
                 let millis: Expr = content.parse()?;
                 syn::parse_quote!(std::time::Duration::from_millis(#millis))
             }
-            "buffered" | "max_queue_size" | "max_export_batch_size" => content.parse::<Expr>()?,
+            // "buffered" => content.parse::<Expr>()?, // false -> SimpleSpanProcessor can't process logs in tokio context
+            "max_queue_size" | "max_export_batch_size" => content.parse::<Expr>()?,
             _ => {
                 return Err(syn::Error::new(
                     field.span(),

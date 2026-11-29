@@ -154,16 +154,28 @@ gserver! {
                 enable: true
                 format: json,
                 target: stderr,
+                otel: {
+                    enable: true
+                    // buffered: false
+                    endpoint: "http://localhost:3100/otlp/v1/logs"
+                    transport: http
+                }
             }
             tracing: {
-                enable: true
-                capture_log: true
+                enable: false
+                capture_log: false
                 format: pretty
                 level: info
                 target: stdout,
+                otel: {
+                    enable: true
+                    // buffered: false
+                    endpoint: "http://localhost:4318/v1/traces"
+                    transport: http
+                }
             }
             metrics: {
-                enable: true
+                enable: false
                 system: {
                     refresh_duration: 1000,
                     network_received: {},
