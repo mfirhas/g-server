@@ -978,7 +978,11 @@ fn generate_init_function(server: &crate::server::Server) -> Result<TokenStream2
         quote! {
             #[cfg(feature = "prometheus")]
             {
-                router = if let Some(prometheus_config) = &(#metrics_config).prometheus && prometheus_config.enable {
+                router = 'r: {if let Some(prometheus_config) = &(#metrics_config).prometheus && prometheus_config.enable {
+                    if let Some(ref otel) = (#metrics_config).otel && otel.enable {
+                        break 'r router;
+                    }
+
                     println!("g-server: initializing prometheus exporter...");
 
                     use g_server::metrics_exporter_prometheus::{PrometheusBuilder, PrometheusHandle};
@@ -996,7 +1000,7 @@ fn generate_init_function(server: &crate::server::Server) -> Result<TokenStream2
                     router
                 } else {
                     router
-                };
+                }};
             }
         }
     } else {
