@@ -151,12 +151,11 @@ gserver! {
         app_context: Context,
         config: {
             logging: {
-                enable: true
+                enable: false
                 format: json,
                 target: stderr,
                 otel: {
-                    enable: true
-                    // buffered: false
+                    enable: false
                     endpoint: "http://localhost:3100/otlp/v1/logs"
                     transport: http
                 }
@@ -168,8 +167,7 @@ gserver! {
                 level: info
                 target: stdout,
                 otel: {
-                    enable: true
-                    // buffered: false
+                    enable: false
                     endpoint: "http://localhost:4318/v1/traces"
                     transport: http
                 }
@@ -182,7 +180,12 @@ gserver! {
                     network_sent: {},
                 },
                 app: {enable:true},
-                // prometheus: {},
+                prometheus: {},
+                otel: {
+                    enable: false
+                    endpoint: "http://localhost:9090/api/v1/otlp/v1/metrics"
+                    transport: http
+                }
             }
             otel: {
                 service_name: "testing_with_handler"

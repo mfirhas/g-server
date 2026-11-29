@@ -11,31 +11,22 @@
 | true    | true    | false       |   ✅   | logs printed, traces printed.                         |
 | true    | true    | true        |   ✅   | logs printed, traces printed.                         |
 
-## Testing Metrics
-- Collector: prometheus
-- Method: pull-based with metrics endpoint
-- Status: ✅
-- Desc: endpoint served, metrics show in dashboard
-
-## Testing OTel Logging
+## Testing OTel Logging (TODO)
 - Collector: loki
 - Method: push-based with otel
 - Protocol: http (loki only supports http for otel)
 - Dependency: reqwest-blocking-client
 
-| buffered | result         | desc               |
-| -------- | -------------- | ------------------ |
-| True     |       ✅       | logs showed in loki, not in shell |
-| False    |       ❌       | SimpleLogger logs processor only allow logging inside non-tokio context[^1] |
-
-[^1]: https://docs.rs/opentelemetry_sdk/latest/opentelemetry_sdk/logs/struct.SimpleLogProcessor.html
-
-## Testing OTel Tracing
+## Testing OTel Tracing (TODO)
 - Collector: tempo
 - Method: push-based with otel
 - Dependency: reqwest-blocking-client
 
-
+## Testing Metrics
+- Collector: prometheus
+- Method: pull-based with metrics endpoint
+- Status: ✅
+- Desc: endpoint served, metrics show in dashboard
 
 ## Testing OTel Metrics
 - Collector: prometheus
