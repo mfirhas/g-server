@@ -979,6 +979,10 @@ fn generate_init_function(server: &crate::server::Server) -> Result<TokenStream2
             #[cfg(feature = "prometheus")]
             {
                 router = 'r: {if let Some(prometheus_config) = &(#metrics_config).prometheus && prometheus_config.enable {
+                    if !(#metrics_config).enable {
+                        break 'r router;
+                    }
+
                     if let Some(ref otel) = (#metrics_config).otel && otel.enable {
                         break 'r router;
                     }
