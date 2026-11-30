@@ -20,10 +20,21 @@
 - Desc: logs show up in grafana loki, traces not captured while tracing is disabled.
 - Note: putting invalid endpoint: requests work normal, just no logs recorded, with traces telling not found endpoint(404).
 
-## Testing OTel Tracing (TODO)
+## Testing OTel Tracing
 - Collector: tempo
 - Method: push-based with otel
 - Dependency: reqwest-blocking-client
+- Protocol: http
+| capture_log | result | desc                              |
+|-------------|--------|---------------------------------- |
+| false       |   ✅   | traces show up, no logs captured. |
+| true        |   ✅   | traces show up, logs captured.    |
+- Protocol: grpc
+| capture_log | result | desc                              |
+|-------------|--------|---------------------------------- |
+| false       |   ✅   | traces show up, no logs captured. |
+| true        |   ✅   | traces show up, logs captured.    |
+- Note: 
 
 ## Testing Metrics
 - Collector: prometheus

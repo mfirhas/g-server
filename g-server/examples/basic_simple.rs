@@ -167,9 +167,11 @@ gserver! {
                 level: info
                 target: stdout,
                 otel: {
-                    enable: false
-                    endpoint: "http://localhost:4318/v1/traces"
-                    transport: http
+                    enable: true
+                    // endpoint: "http://localhost:4318/v1/traces"
+                    // transport: http
+                    endpoint: "http://localhost:4317"
+                    transport: grpc
                 }
             }
             metrics: {
