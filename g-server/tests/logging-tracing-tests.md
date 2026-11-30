@@ -11,11 +11,14 @@
 | true    | true    | false       |   ✅   | logs printed, traces printed.                         |
 | true    | true    | true        |   ✅   | logs printed, traces printed.                         |
 
-## Testing OTel Logging (TODO)
+## Testing OTel Logging
 - Collector: loki
 - Method: push-based with otel
 - Protocol: http (loki only supports http for otel)
 - Dependency: reqwest-blocking-client
+- Status: ✅
+- Desc: logs show up in grafana loki, traces not captured while tracing is disabled.
+- Note: putting invalid endpoint: requests work normal, just no logs recorded, with traces telling not found endpoint(404).
 
 ## Testing OTel Tracing (TODO)
 - Collector: tempo
