@@ -849,6 +849,7 @@ impl Logging {
     pub async fn init_otel(
         &self,
         otel_config: &Option<OTel>,
+        is_tracing_enable: bool,
     ) -> Result<Option<crate::opentelemetry_sdk::logs::SdkLoggerProvider>, String> {
         use crate::opentelemetry::KeyValue;
         use crate::opentelemetry_appender_log::OpenTelemetryLogBridge;
@@ -994,6 +995,13 @@ impl Logging {
             .map_err(|err| format!("failed to register OTel logger: {err}"))?;
 
         crate::log::set_max_level(self.level.into());
+
+        if !is_tracing_enable {
+            crate::tracing::subscriber::set_global_default(
+                crate::tracing::subscriber::NoSubscriber::default(),
+            )
+            .map_err(|e| e.to_string())?;
+        }
 
         Ok(Some(provider.clone()))
     }

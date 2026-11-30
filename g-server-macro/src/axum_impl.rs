@@ -443,7 +443,7 @@ fn generate_main(servers: &[&crate::server::Server]) -> TokenStream2 {
             if let Some(ref otel) = logging_cfg.otel && otel.enable {
                 #[cfg(feature = "otel")]
                 {
-                    _otel_logging_provider = logging_cfg.init_otel(&_otel_config).await.expect("g-server: failed initializing logging otel...");
+                    _otel_logging_provider = logging_cfg.init_otel(&_otel_config, _is_tracing_enable).await.expect("g-server: failed initializing logging otel...");
                 }
             } else {
                 logging_cfg.init(_is_tracing_enable).await.expect("g-server: failed initializing logging...");
