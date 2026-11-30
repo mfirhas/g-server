@@ -2,6 +2,8 @@
 
 pub use ::g_server_macro::gserver;
 
+pub mod utils;
+
 // re-exports since it's in generated code.
 pub use ::axum;
 pub use ::http;

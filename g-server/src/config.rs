@@ -1365,13 +1365,15 @@ impl Tracing {
         otel_config: &Option<OTel>,
         is_logging_enable: bool, // if any otel or non-otel logging enabled
     ) -> Result<Option<crate::opentelemetry_sdk::trace::SdkTracerProvider>, String> {
-        use crate::opentelemetry::{KeyValue, global, trace::TracerProvider};
+        use crate::opentelemetry::{
+            KeyValue, global, propagation::TextMapCompositePropagator, trace::TracerProvider,
+        };
         use crate::opentelemetry_otlp::{
             self, RetryPolicy, WithExportConfig, WithHttpConfig, WithTonicConfig,
         };
         use crate::opentelemetry_sdk::{
             Resource,
-            propagation::TraceContextPropagator,
+            propagation::{BaggagePropagator, TraceContextPropagator},
             trace::{
                 BatchConfigBuilder, BatchSpanProcessor, Sampler, SdkTracerProvider,
                 SimpleSpanProcessor,
@@ -1552,7 +1554,10 @@ impl Tracing {
         // When disabled, middleware must not extract or inject distributed
         // trace context.
         if config.distributed {
-            global::set_text_map_propagator(TraceContextPropagator::new());
+            global::set_text_map_propagator(TextMapCompositePropagator::new(vec![
+                Box::new(TraceContextPropagator::new()),
+                Box::new(BaggagePropagator::new()),
+            ]));
         }
 
         // register into tracing layer
