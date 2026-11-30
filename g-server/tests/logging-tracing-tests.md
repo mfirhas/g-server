@@ -34,7 +34,7 @@
 |-------------|--------|---------------------------------- |
 | false       |   ✅   | traces show up, no logs captured. |
 | true        |   ✅   | traces show up, logs captured.    |
-- Note: 
+- Note: putting invalid endpoint: requests work normal, just no traces recorded.
 
 ## Testing Metrics
 - Collector: prometheus
