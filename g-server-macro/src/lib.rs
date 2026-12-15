@@ -10,6 +10,8 @@ use syn::{
     spanned::Spanned,
 };
 
+mod refactor;
+
 mod config;
 mod group;
 mod request_body;
