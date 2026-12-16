@@ -1,6 +1,6 @@
-use ::quote::ToTokens;
+use ::quote::{ToTokens, quote};
 use syn::{
-    Path, Type, TypePath,
+    Expr, Path, Type, TypePath,
     parse::{Parse, ParseStream},
 };
 
@@ -8,6 +8,16 @@ pub(crate) const ERR_PARSE_CONTEXT: &str =
     "expected a type path like `Context`, `a::b::Context` or `a::Context<T>`";
 
 /// A type given as a path: `Context`, `a::b::Context`, `a::Context<'a, T>`.
+///
+/// Type returned must implement:
+///
+/// ```rust,ignore
+/// pub trait GServerContext: Sized + Send + 'static {
+///    type Error: std::fmt::Display + Send;
+///
+///    fn init() -> impl std::future::Future<Output = Result<Self, Self::Error>> + Send;
+/// }
+/// ```
 pub(crate) struct Context(TypePath);
 
 impl Context {
@@ -38,6 +48,17 @@ impl Context {
             // a type passed in from a macro_rules `$t:ty`
             Type::Group(g) => Self::extract(*g.elem),
             other => Err(syn::Error::new_spanned(other, ERR_PARSE_CONTEXT)),
+        }
+    }
+
+    /// Generates code returning `app_context`
+    pub(crate) fn context_init(&self) -> proc_macro2::TokenStream {
+        let context = self.as_type_path();
+        quote! {
+            let app_context = match <#context as ::g_server::GServerContext>::init().await {
+                Ok(app_context) => app_context,
+                Err(err) => return Err(err.to_string()),
+            };
         }
     }
 }

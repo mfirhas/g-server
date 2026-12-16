@@ -1,7 +1,7 @@
 use super::context::{Context, ERR_PARSE_CONTEXT};
 use proc_macro2::{Delimiter, Group, TokenStream};
 use quote::{ToTokens, quote};
-use syn::{Path, Type};
+use syn::{Expr, Path, Type, parse_str};
 
 #[test]
 fn accepts_paths() {
@@ -170,4 +170,85 @@ fn to_tokens_roundtrips() {
         let reparsed = syn::parse2::<Context>(ctx.to_token_stream()).unwrap();
         assert_eq!(reparsed.to_type(), ctx.to_type(), "`{input}`");
     }
+}
+
+#[test]
+fn context_init_simple_path() {
+    let context: Context = parse_str("Context").unwrap();
+    let tokens: proc_macro2::TokenStream = context.context_init();
+
+    let expected = quote! {
+        let app_context = match <Context as GServerContext>::init().await {
+            Ok(app_context) => app_context,
+            Err(err) => return Err(err.to_string()),
+        };
+    };
+
+    assert_eq!(tokens.to_string(), expected.to_string());
+}
+
+#[test]
+fn context_init_module_path() {
+    let context: Context = parse_str("a::b::Context").unwrap();
+    let tokens: proc_macro2::TokenStream = context.context_init();
+
+    let expected = quote! {
+        let app_context = match <a::b::Context as GServerContext>::init().await {
+            Ok(app_context) => app_context,
+            Err(err) => return Err(err.to_string()),
+        };
+    };
+
+    assert_eq!(tokens.to_string(), expected.to_string());
+}
+
+#[test]
+fn context_init_generic_path() {
+    let context: Context = parse_str("a::Context<u32>").unwrap();
+    let tokens: proc_macro2::TokenStream = context.context_init();
+
+    let expected = quote! {
+        let app_context = match <a::Context<u32> as GServerContext>::init().await {
+            Ok(app_context) => app_context,
+            Err(err) => return Err(err.to_string()),
+        };
+    };
+
+    assert_eq!(tokens.to_string(), expected.to_string());
+}
+
+#[test]
+fn context_init_qualified_path() {
+    let context: Context = parse_str("<T as Trait>::Context").unwrap();
+    let tokens: proc_macro2::TokenStream = context.context_init();
+
+    let expected = quote! {
+        let app_context = match < <T as Trait>::Context as GServerContext>::init().await {
+            Ok(app_context) => app_context,
+            Err(err) => return Err(err.to_string()),
+        };
+    };
+
+    assert_eq!(tokens.to_string(), expected.to_string());
+}
+
+#[test]
+fn context_init_strips_parens() {
+    let context: Context = parse_str("(Context)").unwrap();
+    let tokens: proc_macro2::TokenStream = context.context_init();
+
+    let expected = quote! {
+        let app_context = match <Context as GServerContext>::init().await {
+            Ok(app_context) => app_context,
+            Err(err) => return Err(err.to_string()),
+        };
+    };
+
+    assert_eq!(tokens.to_string(), expected.to_string());
+}
+
+#[test]
+fn context_init_rejects_non_type_path() {
+    let result: syn::Result<Context> = parse_str("[u8; 4]");
+    assert!(result.is_err());
 }
