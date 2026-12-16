@@ -170,3 +170,121 @@ fn interpolates_in_quote() {
     };
     assert_eq!(out, want);
 }
+
+// test literal values
+//
+
+#[test]
+fn parses_literal_true() {
+    let be: BoolExpr = syn::parse2(quote!(true)).unwrap();
+    assert_eq!(be.as_lit(), Some(true));
+    assert_eq!(
+        quote!(#be).to_string(),
+        ":: core :: convert :: identity :: < bool > (true)"
+    );
+}
+
+#[test]
+fn parses_literal_false() {
+    let be: BoolExpr = syn::parse2(quote!(false)).unwrap();
+    assert_eq!(be.as_lit(), Some(false));
+    assert_eq!(
+        quote!(#be).to_string(),
+        ":: core :: convert :: identity :: < bool > (false)"
+    );
+}
+
+#[test]
+fn parses_path() {
+    let be: BoolExpr = syn::parse2(quote!(FLAG)).unwrap();
+    assert_eq!(be.as_lit(), None);
+    assert_eq!(
+        quote!(#be).to_string(),
+        ":: core :: convert :: identity :: < bool > (FLAG)"
+    );
+}
+
+#[test]
+fn parses_qualified_path() {
+    let be: BoolExpr = syn::parse2(quote!(config::FLAG)).unwrap();
+    assert_eq!(be.as_lit(), None);
+    assert_eq!(
+        quote!(#be).to_string(),
+        ":: core :: convert :: identity :: < bool > (config :: FLAG)"
+    );
+}
+
+#[test]
+fn parses_field_access() {
+    let be: BoolExpr = syn::parse2(quote!(obj.enabled)).unwrap();
+    assert_eq!(be.as_lit(), None);
+    assert_eq!(
+        quote!(#be).to_string(),
+        ":: core :: convert :: identity :: < bool > (obj . enabled)"
+    );
+}
+
+#[test]
+fn parses_method_call() {
+    let be: BoolExpr = syn::parse2(quote!(obj.is_enabled())).unwrap();
+    assert_eq!(be.as_lit(), None);
+    assert_eq!(
+        quote!(#be).to_string(),
+        ":: core :: convert :: identity :: < bool > (obj . is_enabled ())"
+    );
+}
+
+#[test]
+fn parses_chained_method_call() {
+    let be: BoolExpr = syn::parse2(quote!(a.b().c())).unwrap();
+    assert_eq!(be.as_lit(), None);
+    assert_eq!(
+        quote!(#be).to_string(),
+        ":: core :: convert :: identity :: < bool > (a . b () . c ())"
+    );
+}
+
+#[test]
+fn parses_paren_literal_true_is_not_lit() {
+    let be: BoolExpr = syn::parse2(quote!((true))).unwrap();
+    assert_eq!(be.as_lit(), None);
+    assert_eq!(
+        quote!(#be).to_string(),
+        ":: core :: convert :: identity :: < bool > ((true))"
+    );
+}
+
+#[test]
+fn parses_paren_path() {
+    let be: BoolExpr = syn::parse2(quote!((FLAG))).unwrap();
+    assert_eq!(be.as_lit(), None);
+    assert_eq!(
+        quote!(#be).to_string(),
+        ":: core :: convert :: identity :: < bool > ((FLAG))"
+    );
+}
+
+#[test]
+fn rejects_integer_literal() {
+    assert!(syn::parse2::<BoolExpr>(quote!(1)).is_err());
+}
+
+#[test]
+fn rejects_string_literal() {
+    assert!(syn::parse2::<BoolExpr>(quote!("true")).is_err());
+}
+
+#[test]
+fn rejects_binary_op() {
+    assert!(syn::parse2::<BoolExpr>(quote!(a && b)).is_err());
+}
+
+#[test]
+fn rejects_call() {
+    assert!(syn::parse2::<BoolExpr>(quote!(foo())).is_err());
+}
+
+#[test]
+fn rejects_unary_not() {
+    assert!(syn::parse2::<BoolExpr>(quote!(!FLAG)).is_err());
+}

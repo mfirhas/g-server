@@ -10,15 +10,25 @@ use syn::{
 pub(super) const ERR_PARSE_BOOL_EXPR: &str =
     "expected true, false, path, field access, or method call returning bool";
 
-pub(crate) struct BoolExpr(Expr);
+#[derive(Debug, Clone)]
+pub(crate) struct BoolExpr {
+    expr: Expr,
+    lit: Option<bool>,
+}
 
 impl BoolExpr {
     pub(crate) fn as_expr(&self) -> &Expr {
-        &self.0
+        &self.expr
     }
 
     pub(crate) fn to_expr(self) -> Expr {
-        self.0
+        self.expr
+    }
+
+    /// `Some(true)`/`Some(false)` if the input was a literal bool,
+    /// otherwise `None`.
+    pub(crate) fn as_lit(&self) -> Option<bool> {
+        self.lit
     }
 
     fn validate(expr: &Expr) -> syn::Result<()> {
@@ -38,6 +48,17 @@ impl BoolExpr {
             other => Err(syn::Error::new_spanned(other, ERR_PARSE_BOOL_EXPR)),
         }
     }
+
+    /// Extract the literal bool if the expression is a bare `true`/`false`.
+    /// Does *not* look through parens — `(true)` stays a non-literal.
+    fn extract_lit(expr: &Expr) -> Option<bool> {
+        match expr {
+            Expr::Lit(ExprLit {
+                lit: Lit::Bool(b), ..
+            }) => Some(b.value),
+            _ => None,
+        }
+    }
 }
 
 impl Parse for BoolExpr {
@@ -45,17 +66,20 @@ impl Parse for BoolExpr {
         let expr: Expr = input.parse()?;
         Self::validate(&expr)?;
 
+        // Literal bools are already guaranteed to be `bool`; no wrapping needed.
+        let lit = Self::extract_lit(&expr);
+
         let span = expr.span();
         let wrapped: Expr = parse_quote_spanned! {span =>
             ::core::convert::identity::<bool>(#expr)
         };
 
-        Ok(Self(wrapped))
+        Ok(Self { expr: wrapped, lit })
     }
 }
 
 impl ToTokens for BoolExpr {
     fn to_tokens(&self, tokens: &mut proc_macro2::TokenStream) {
-        self.0.to_tokens(tokens);
+        self.expr.to_tokens(tokens);
     }
 }

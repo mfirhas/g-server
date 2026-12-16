@@ -193,3 +193,113 @@ fn interpolates_in_quote() {
     };
     assert_eq!(out, want);
 }
+
+#[test]
+fn parses_uint_literal() {
+    let ue: UIntExpr = syn::parse2(quote!(42)).unwrap();
+    assert_eq!(ue.as_lit(), Some(42));
+    assert_eq!(quote!(#ue).to_string(), "42u64");
+}
+
+#[test]
+fn parses_zero_literal() {
+    let ue: UIntExpr = syn::parse2(quote!(0)).unwrap();
+    assert_eq!(ue.as_lit(), Some(0));
+    assert_eq!(quote!(#ue).to_string(), "0u64");
+}
+
+#[test]
+fn parses_hex_literal() {
+    let ue: UIntExpr = syn::parse2(quote!(0xFF)).unwrap();
+    assert_eq!(ue.as_lit(), Some(255));
+    assert_eq!(quote!(#ue).to_string(), "255u64");
+}
+
+#[test]
+fn parses_suffixed_literal() {
+    let ue: UIntExpr = syn::parse2(quote!(42u64)).unwrap();
+    assert_eq!(ue.as_lit(), Some(42));
+    assert_eq!(quote!(#ue).to_string(), "42u64");
+}
+
+#[test]
+fn parses_paren_literal() {
+    let ue: UIntExpr = syn::parse2(quote!((42))).unwrap();
+    assert_eq!(ue.as_lit(), Some(42));
+    assert_eq!(quote!(#ue).to_string(), "42u64");
+}
+
+#[test]
+fn parses_path() {
+    let ue: UIntExpr = syn::parse2(quote!(NUMBER)).unwrap();
+    assert_eq!(ue.as_lit(), None);
+    assert_eq!(
+        quote!(#ue).to_string(),
+        ":: core :: convert :: Into :: < u64 > :: into (NUMBER)"
+    );
+}
+
+#[test]
+fn parses_qualified_path() {
+    let ue: UIntExpr = syn::parse2(quote!(config::NUMBER)).unwrap();
+    assert_eq!(ue.as_lit(), None);
+    assert_eq!(
+        quote!(#ue).to_string(),
+        ":: core :: convert :: Into :: < u64 > :: into (config :: NUMBER)"
+    );
+}
+
+#[test]
+fn parses_field_access() {
+    let ue: UIntExpr = syn::parse2(quote!(obj.field_uint64)).unwrap();
+    assert_eq!(ue.as_lit(), None);
+    assert_eq!(
+        quote!(#ue).to_string(),
+        ":: core :: convert :: Into :: < u64 > :: into (obj . field_uint64)"
+    );
+}
+
+#[test]
+fn parses_method_call() {
+    let ue: UIntExpr = syn::parse2(quote!(obj.return_uint64())).unwrap();
+    assert_eq!(ue.as_lit(), None);
+    assert_eq!(
+        quote!(#ue).to_string(),
+        ":: core :: convert :: Into :: < u64 > :: into (obj . return_uint64 ())"
+    );
+}
+
+#[test]
+fn rejects_negative_literal() {
+    assert!(syn::parse2::<UIntExpr>(quote!(-1)).is_err());
+}
+
+#[test]
+fn rejects_string_literal() {
+    assert!(syn::parse2::<UIntExpr>(quote!("42")).is_err());
+}
+
+#[test]
+fn rejects_bool_literal() {
+    assert!(syn::parse2::<UIntExpr>(quote!(true)).is_err());
+}
+
+#[test]
+fn rejects_float_literal() {
+    assert!(syn::parse2::<UIntExpr>(quote!(4.2)).is_err());
+}
+
+#[test]
+fn rejects_overflowing_literal() {
+    assert!(syn::parse2::<UIntExpr>(quote!(99999999999999999999999999)).is_err());
+}
+
+#[test]
+fn rejects_binary_op() {
+    assert!(syn::parse2::<UIntExpr>(quote!(a + b)).is_err());
+}
+
+#[test]
+fn rejects_call() {
+    assert!(syn::parse2::<UIntExpr>(quote!(foo())).is_err());
+}

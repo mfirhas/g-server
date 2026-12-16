@@ -10,15 +10,16 @@ use syn::{
 
 pub(super) const ERR_PARSE_DURATION_EXPR: &str = "expected a duration: a string like \"1500ms\", a literal like 1500ms (units: us, ms, s, m, h; default ms), or a path, field access or method call returning a Duration";
 
+#[derive(Debug, Clone)]
 pub(crate) struct DurationExpr {
-    duration: Option<Duration>,
     expr: Expr,
+    lit: Option<Duration>,
 }
 
 impl DurationExpr {
     /// The duration, if it is known at compile time (literals only).
     pub(crate) fn duration(&self) -> Option<Duration> {
-        self.duration
+        self.lit
     }
 
     /// `Duration::new(secs, nanos)` for literals, or the user's expression
@@ -89,7 +90,7 @@ impl DurationExpr {
 
     /// Validates `expr`, returning its compile-time duration (if it has one)
     /// and the expression to emit.
-    fn convert(expr: &Expr) -> syn::Result<(Option<Duration>, Expr)> {
+    fn convert(expr: &Expr) -> syn::Result<(Expr, Option<Duration>)> {
         let span = expr.span();
 
         match expr {
@@ -112,7 +113,7 @@ impl DurationExpr {
                     ::core::time::Duration::new(#secs, #nanos)
                 };
 
-                Ok((Some(duration), wrapped))
+                Ok((wrapped, Some(duration)))
             }
             // -5s, -5, -1.5
             Expr::Unary(ExprUnary {
@@ -140,7 +141,7 @@ impl DurationExpr {
                     ::core::convert::identity::<::core::time::Duration>(#expr)
                 };
 
-                Ok((None, wrapped))
+                Ok((wrapped, None))
             }
             // (x): the parentheses are redundant after conversion
             Expr::Paren(p) => Self::convert(&p.expr),
@@ -155,9 +156,9 @@ impl Parse for DurationExpr {
             .parse()
             .map_err(|e| syn::Error::new(e.span(), ERR_PARSE_DURATION_EXPR))?;
 
-        let (duration, expr) = Self::convert(&expr)?;
+        let (expr, lit) = Self::convert(&expr)?;
 
-        Ok(Self { duration, expr })
+        Ok(Self { expr, lit })
     }
 }
 

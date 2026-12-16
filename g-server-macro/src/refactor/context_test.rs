@@ -178,7 +178,7 @@ fn context_init_simple_path() {
     let tokens: proc_macro2::TokenStream = context.context_init();
 
     let expected = quote! {
-        let app_context = match <Context as GServerContext>::init().await {
+        let app_context = match <Context as ::g_server::GServerContext>::init().await {
             Ok(app_context) => app_context,
             Err(err) => return Err(err.to_string()),
         };
@@ -193,7 +193,7 @@ fn context_init_module_path() {
     let tokens: proc_macro2::TokenStream = context.context_init();
 
     let expected = quote! {
-        let app_context = match <a::b::Context as GServerContext>::init().await {
+        let app_context = match <a::b::Context as ::g_server::GServerContext>::init().await {
             Ok(app_context) => app_context,
             Err(err) => return Err(err.to_string()),
         };
@@ -208,7 +208,7 @@ fn context_init_generic_path() {
     let tokens: proc_macro2::TokenStream = context.context_init();
 
     let expected = quote! {
-        let app_context = match <a::Context<u32> as GServerContext>::init().await {
+        let app_context = match <a::Context<u32> as ::g_server::GServerContext>::init().await {
             Ok(app_context) => app_context,
             Err(err) => return Err(err.to_string()),
         };
@@ -223,7 +223,7 @@ fn context_init_qualified_path() {
     let tokens: proc_macro2::TokenStream = context.context_init();
 
     let expected = quote! {
-        let app_context = match < <T as Trait>::Context as GServerContext>::init().await {
+        let app_context = match < <T as Trait>::Context as ::g_server::GServerContext>::init().await {
             Ok(app_context) => app_context,
             Err(err) => return Err(err.to_string()),
         };
@@ -238,7 +238,7 @@ fn context_init_strips_parens() {
     let tokens: proc_macro2::TokenStream = context.context_init();
 
     let expected = quote! {
-        let app_context = match <Context as GServerContext>::init().await {
+        let app_context = match <Context as ::g_server::GServerContext>::init().await {
             Ok(app_context) => app_context,
             Err(err) => return Err(err.to_string()),
         };
