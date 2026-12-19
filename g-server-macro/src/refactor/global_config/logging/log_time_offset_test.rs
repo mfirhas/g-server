@@ -1,5 +1,8 @@
 use quote::{ToTokens, quote};
-use syn::parse::{ParseStream, Parser};
+use syn::{
+    Expr,
+    parse::{ParseStream, Parser},
+};
 
 use super::log_time_offset::LogTimeOffset;
 
@@ -88,11 +91,39 @@ fn bare_ident_resolves_to_variant() {
 }
 
 #[test]
-fn invalid_bare_ident_is_rejected() {
-    // A lone identifier that is not a time offset is rejected, including other config values.
+fn non_offset_bare_ident_is_kept_as_expression() {
+    // A lone identifier that is not a time offset (including other config values like
+    // `json` or `info`) is treated as a variable/const: parsing succeeds and it is
+    // validated at runtime, not rewritten to a string literal.
     for src in ["gmt", "info", "json", "stdout", "offset", "time"] {
+        let parsed = syn::parse_str::<LogTimeOffset>(src)
+            .unwrap_or_else(|e| panic!("{src} should parse as an expression: {e}"));
+
+        match parsed.as_expr() {
+            Expr::Path(p) => assert!(p.path.is_ident(src), "{src}"),
+            _ => panic!("{src}: expected path expression"),
+        }
+
+        // Emitted code defers the check to runtime instead of naming a variant directly.
+        let tokens = parsed.to_token_stream().to_string();
+        assert!(tokens.contains("match"), "{src}: {tokens}");
+        assert!(
+            tokens.contains("invalid log time offset"),
+            "{src}: {tokens}"
+        );
+    }
+}
+
+#[test]
+fn invalid_quoted_literal_is_rejected() {
+    // Quoted strings are still validated at parse time.
+    for src in ["\"gmt\"", "\"utc+7\"", "\"\""] {
         let err = syn::parse_str::<LogTimeOffset>(src).err().unwrap();
-        assert!(err.to_string().contains("invalid log time offset"), "{src}");
+        assert!(
+            err.to_string()
+                .contains("invalid log time offset, expected"),
+            "{src}"
+        );
     }
 }
 
