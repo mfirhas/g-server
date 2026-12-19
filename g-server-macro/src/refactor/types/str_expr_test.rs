@@ -23,6 +23,10 @@ fn accepts_and_wraps() {
         quote!(self.name),
         quote!(CONFIG.inner.label),
         quote!(tuple.0),
+        // function calls
+        quote!(foo()),
+        quote!(path::foo()),
+        quote!(path::path2::foo()),
         // method calls
         quote!(obj.return_str()),
         quote!(a.b().c()),
@@ -69,9 +73,6 @@ fn rejects_with_validate_error() {
         quote!(true),
         quote!('c'),
         quote!(b"bytes"),
-        // free function calls
-        quote!(get_name()),
-        quote!(String::from("x")),
         // other expressions
         quote!(a + b),
         quote!(arr[0]),
@@ -90,7 +91,6 @@ fn rejects_with_validate_error() {
         // invalid expressions behind references and parens
         quote!(&(a + b)),
         quote!((42)),
-        quote!(&&get_name()),
     ];
 
     for input in inputs {
@@ -267,9 +267,4 @@ fn rejects_bool_literal() {
 #[test]
 fn rejects_binary_op() {
     assert!(syn::parse2::<StrExpr>(quote!(a + b)).is_err());
-}
-
-#[test]
-fn rejects_call() {
-    assert!(syn::parse2::<StrExpr>(quote!(foo())).is_err());
 }

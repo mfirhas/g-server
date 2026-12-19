@@ -7,9 +7,9 @@ use syn::{
     spanned::Spanned,
 };
 
-pub(super) const ERR_PARSE_STR_EXPR: &str = "expected a string literal, path, field access, or method call returning value convertible to String";
+pub(super) const ERR_PARSE_STR_EXPR: &str = "expected a string literal, path, field access, function or method call returning value convertible to String(Display)";
 
-/// Supports literal and non-literal strings(constants, statics, fields, or method calls)
+/// Supports literal and non-literal strings(constants, statics, fields, function or method calls)
 pub(crate) struct StrExpr {
     expr: Expr,
     lit: Option<String>,
@@ -68,6 +68,11 @@ impl StrExpr {
             Expr::Path(_) => Ok(()),
             // obj.field_str, self.a.b
             Expr::Field(_) => Ok(()),
+            // func(), module::func(), Type::assoc()
+            Expr::Call(c) => match &*c.func {
+                Expr::Path(_) => Ok(()),
+                other => Err(syn::Error::new_spanned(other, ERR_PARSE_STR_EXPR)),
+            },
             // obj.return_str(), a.b().c()
             Expr::MethodCall(_) => Ok(()),
             // &x, &obj.field — check what's inside the reference
