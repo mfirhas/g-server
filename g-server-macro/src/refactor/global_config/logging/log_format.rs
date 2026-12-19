@@ -29,6 +29,10 @@ fn variant(format: &str, span: Span) -> syn::Result<TokenStream> {
 }
 
 impl LogFormat {
+    pub(crate) fn as_expr(&self) -> &Expr {
+        &self.0
+    }
+
     fn parse(input: ParseStream<'_>) -> syn::Result<Self> {
         let expr: Expr = input.parse()?;
 
@@ -40,12 +44,14 @@ impl LogFormat {
                 variant(&s.value(), s.span())?;
                 Ok(Self(expr))
             }
-            // json / Json: a lone identifier is a bare literal.
+            // json / Json: a lone identifier is a bare literal(single segment).
             Expr::Path(ExprPath {
                 qself: None, path, ..
             }) if path.get_ident().is_some() => {
                 let id: &Ident = path.get_ident().unwrap();
-                variant(&id.to_string(), id.span())?;
+                if variant(&id.to_string(), id.span()).is_err() {
+                    return Ok(Self(expr));
+                }
                 let lit = LitStr::new(&id.to_string(), id.span());
                 Ok(Self(Expr::Lit(ExprLit {
                     attrs: vec![],
