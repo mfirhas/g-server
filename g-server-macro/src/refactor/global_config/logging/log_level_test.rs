@@ -1,5 +1,8 @@
 use quote::{ToTokens, quote};
-use syn::parse::{ParseStream, Parser};
+use syn::{
+    Expr,
+    parse::{ParseStream, Parser},
+};
 
 use super::log_level::LogLevel;
 
@@ -71,16 +74,52 @@ fn quoted_literal_resolves_to_variant() {
     }
 }
 
+#[cfg(test)]
+fn expand(src: &str) -> String {
+    syn::parse_str::<LogLevel>(src)
+        .unwrap()
+        .to_token_stream()
+        .to_string()
+}
+
 #[test]
-fn invalid_bare_ident_is_rejected() {
+fn non_level_bare_ident_is_deferred_to_runtime() {
     for src in ["verbose", "warning", "off", "level"] {
+        let lvl = syn::parse_str::<LogLevel>(src).unwrap_or_else(|e| panic!("{src}: {e}"));
+        assert!(matches!(lvl.as_expr(), Expr::Path(_)), "{src}");
+        let out = expand(src);
+        assert!(out.contains("as_ref"), "{src}");
+        assert!(out.contains("invalid log level"), "{src}");
+    }
+}
+
+#[test]
+fn bare_level_ident_becomes_literal() {
+    for (src, variant) in [("info", "Info"), ("Warn", "Warn"), ("ERROR", "Error")] {
+        let lvl = syn::parse_str::<LogLevel>(src).unwrap();
+        assert!(matches!(lvl.as_expr(), Expr::Lit(_)), "{src}");
+        let out = expand(src);
+        assert!(out.ends_with(variant), "{src}: {out}");
+        assert!(!out.contains("as_ref"), "{src}");
+    }
+}
+
+#[test]
+fn invalid_quoted_literal_is_rejected() {
+    for src in [r#""verbose""#, r#""warning""#, r#""""#] {
         let err = syn::parse_str::<LogLevel>(src).err().unwrap();
         assert!(err.to_string().contains("invalid log level"), "{src}");
     }
 }
 
 #[test]
-fn invalid_quoted_literal_is_rejected() {
+fn multi_segment_path_is_deferred_to_runtime() {
+    let lvl = syn::parse_str::<LogLevel>("cfg::LEVEL").unwrap();
+    assert!(matches!(lvl.as_expr(), Expr::Path(_)));
+}
+
+#[test]
+fn invalid_quoted_literal_is_rejected_2() {
     for src in ["\"verbose\"", "\"\"", "\"in fo\""] {
         let err = syn::parse_str::<LogLevel>(src).err().unwrap();
         assert!(err.to_string().contains("invalid log level"), "{src}");
