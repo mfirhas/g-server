@@ -27,6 +27,10 @@ fn variant(output: &str) -> Option<TokenStream> {
 }
 
 impl LogOutput {
+    pub(crate) fn as_expr(&self) -> &Expr {
+        &self.0
+    }
+
     fn parse(input: ParseStream<'_>) -> syn::Result<Self> {
         let expr: Expr = input.parse()?;
 
@@ -46,7 +50,6 @@ impl LogOutput {
             }) if path.get_ident().is_some() => {
                 let id: &Ident = path.get_ident().unwrap();
                 if variant(&id.to_string()).is_none() {
-                    // Not stdout/stderr: a const, static or variable declared by the user.
                     return Ok(Self(expr));
                 }
                 let lit = LitStr::new(&id.to_string(), id.span());
