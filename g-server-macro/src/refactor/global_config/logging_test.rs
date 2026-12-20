@@ -6,7 +6,9 @@ use quote::quote;
 // ============================================================
 
 #[test]
-fn logging_empty_block_is_default() {
+fn logging_empty_block_emits_default_with_no_assignments() {
+    // Only asserts the emitted tokens: `Default::default()` and no field assignments.
+    // The actual default values are decided at runtime by `Logging::default()`.
     let h: Logging = syn::parse_str("{}").unwrap();
     assert!(h.enable.is_none());
     assert!(h.level.is_none());
@@ -169,21 +171,55 @@ fn logging_field_order_does_not_matter() {
     assert_eq!(quote!(#a).to_string(), quote!(#b).to_string());
 }
 
+// ---------- Logging: repeated keys, last one wins ----------
+
 #[test]
-fn logging_error_duplicate_field() {
-    let e = syn::parse_str::<Logging>("{ enable: true, enable: false }")
-        .err()
-        .unwrap();
-    assert!(e.to_string().contains("duplicate field `enable`"));
+fn logging_duplicate_field_last_wins() {
+    let dup: Logging = syn::parse_str("{ enable: true, enable: false }").unwrap();
+    let last: Logging = syn::parse_str("{ enable: false }").unwrap();
+    assert_eq!(quote!(#dup).to_string(), quote!(#last).to_string());
 }
 
 #[test]
-fn logging_error_duplicate_otel() {
-    let e = syn::parse_str::<Logging>("{ otel: {}, otel: {} }")
-        .err()
-        .unwrap();
-    assert!(e.to_string().contains("duplicate field `otel`"));
+fn logging_duplicate_field_three_times_last_wins() {
+    let dup: Logging = syn::parse_str("{ level: info, level: debug, level: trace }").unwrap();
+    let last: Logging = syn::parse_str("{ level: trace }").unwrap();
+    assert_eq!(quote!(#dup).to_string(), quote!(#last).to_string());
 }
+
+#[test]
+fn logging_duplicate_field_with_other_fields_between() {
+    let dup: Logging = syn::parse_str("{ enable: true, level: info, enable: false }").unwrap();
+    let last: Logging = syn::parse_str("{ level: info, enable: false }").unwrap();
+    assert_eq!(quote!(#dup).to_string(), quote!(#last).to_string());
+}
+
+#[test]
+fn logging_duplicate_field_keeps_a_single_assignment() {
+    let h: Logging = syn::parse_str("{ enable: true, enable: false }").unwrap();
+    let out = quote!(#h).to_string();
+    assert_eq!(out.matches("__logging . enable").count(), 1);
+}
+
+#[test]
+fn logging_duplicate_otel_replaces_whole_block() {
+    let dup: Logging =
+        syn::parse_str(r#"{ otel: { enable: true, endpoint: "a" }, otel: { buffered: true } }"#)
+            .unwrap();
+    let last: Logging = syn::parse_str("{ otel: { buffered: true } }").unwrap();
+    assert_eq!(quote!(#dup).to_string(), quote!(#last).to_string());
+    assert!(dup.otel.as_ref().unwrap().enable.is_none());
+    assert!(dup.otel.as_ref().unwrap().endpoint.is_none());
+}
+
+#[test]
+fn logging_otel_duplicate_inner_field_last_wins() {
+    let dup: Logging = syn::parse_str("{ otel: { enable: true, enable: false } }").unwrap();
+    let last: Logging = syn::parse_str("{ otel: { enable: false } }").unwrap();
+    assert_eq!(quote!(#dup).to_string(), quote!(#last).to_string());
+}
+
+// ---------- Logging: errors ----------
 
 #[test]
 fn logging_error_unknown_field() {
@@ -248,20 +284,14 @@ fn logging_error_otel_unknown_field() {
     assert!(e.to_string().contains("unknown otel logging field `nope`"));
 }
 
-#[test]
-fn logging_error_otel_duplicate_field() {
-    let e = syn::parse_str::<Logging>("{ otel: { enable: true, enable: false } }")
-        .err()
-        .unwrap();
-    assert!(e.to_string().contains("duplicate field `enable`"));
-}
-
 // ============================================================
 // OTelLogging
 // ============================================================
 
 #[test]
-fn otel_empty_block_is_default() {
+fn otel_empty_block_emits_default_with_no_assignments() {
+    // Only asserts the emitted tokens: `Default::default()` and no field assignments.
+    // The actual default values are decided at runtime by `OTelLogging::default()`.
     let h: OTelLogging = syn::parse_str("{}").unwrap();
     assert!(h.enable.is_none());
     assert!(h.endpoint.is_none());
@@ -489,21 +519,39 @@ fn otel_field_order_does_not_matter() {
     assert_eq!(quote!(#a).to_string(), quote!(#b).to_string());
 }
 
+// ---------- OTelLogging: repeated keys, last one wins ----------
+
 #[test]
-fn otel_error_duplicate_field() {
-    let e = syn::parse_str::<OTelLogging>("{ enable: true, enable: false }")
-        .err()
-        .unwrap();
-    assert!(e.to_string().contains("duplicate field `enable`"));
+fn otel_duplicate_field_last_wins() {
+    let dup: OTelLogging = syn::parse_str("{ enable: true, enable: false }").unwrap();
+    let last: OTelLogging = syn::parse_str("{ enable: false }").unwrap();
+    assert_eq!(quote!(#dup).to_string(), quote!(#last).to_string());
 }
 
 #[test]
-fn otel_error_duplicate_headers() {
-    let e = syn::parse_str::<OTelLogging>(r#"{ headers: [("a", "b")], headers: [("c", "d")] }"#)
-        .err()
-        .unwrap();
-    assert!(e.to_string().contains("duplicate field `headers`"));
+fn otel_duplicate_headers_last_wins() {
+    let dup: OTelLogging =
+        syn::parse_str(r#"{ headers: [("a", "b")], headers: [("c", "d")] }"#).unwrap();
+    let last: OTelLogging = syn::parse_str(r#"{ headers: [("c", "d")] }"#).unwrap();
+    assert_eq!(quote!(#dup).to_string(), quote!(#last).to_string());
 }
+
+#[test]
+fn otel_duplicate_field_keeps_a_single_assignment() {
+    let h: OTelLogging = syn::parse_str("{ flush_timeout: 5s, flush_timeout: 2s }").unwrap();
+    let out = quote!(#h).to_string();
+    assert_eq!(out.matches("__otel . flush_timeout").count(), 1);
+}
+
+#[test]
+fn otel_duplicate_different_field_types_last_wins() {
+    let dup: OTelLogging =
+        syn::parse_str("{ transport: http, buffered: true, transport: grpc }").unwrap();
+    let last: OTelLogging = syn::parse_str("{ buffered: true, transport: grpc }").unwrap();
+    assert_eq!(quote!(#dup).to_string(), quote!(#last).to_string());
+}
+
+// ---------- OTelLogging: errors ----------
 
 #[test]
 fn otel_error_unknown_field() {

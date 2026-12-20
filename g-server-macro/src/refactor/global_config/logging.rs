@@ -27,18 +27,8 @@ mod logger_init;
 #[cfg(test)]
 mod logger_init_test;
 
-/// Parses a field value into `slot`, rejecting duplicates.
-fn set_field<T: Parse>(
-    slot: &mut Option<T>,
-    key: &Ident,
-    input: ParseStream<'_>,
-) -> syn::Result<()> {
-    if slot.is_some() {
-        return Err(syn::Error::new(
-            key.span(),
-            format!("duplicate field `{key}`"),
-        ));
-    }
+/// Parses a field value into `slot`. A repeated key overwrites the earlier one (last wins).
+fn set_field<T: Parse>(slot: &mut Option<T>, input: ParseStream<'_>) -> syn::Result<()> {
     *slot = Some(input.parse()?);
     Ok(())
 }
@@ -134,13 +124,13 @@ impl Logging {
             content.parse::<Token![:]>()?;
 
             match key.to_string().as_str() {
-                "enable" => set_field(&mut enable, &key, &content)?,
-                "level" => set_field(&mut level, &key, &content)?,
-                "format" => set_field(&mut format, &key, &content)?,
-                "time_offset" => set_field(&mut time_offset, &key, &content)?,
-                "target" => set_field(&mut target, &key, &content)?,
-                "init_fn" => set_field(&mut init_fn, &key, &content)?,
-                "otel" => set_field(&mut otel, &key, &content)?,
+                "enable" => set_field(&mut enable, &content)?,
+                "level" => set_field(&mut level, &content)?,
+                "format" => set_field(&mut format, &content)?,
+                "time_offset" => set_field(&mut time_offset, &content)?,
+                "target" => set_field(&mut target, &content)?,
+                "init_fn" => set_field(&mut init_fn, &content)?,
+                "otel" => set_field(&mut otel, &content)?,
                 _ => {
                     return Err(syn::Error::new(
                         key.span(),
@@ -267,17 +257,17 @@ impl OTelLogging {
             content.parse::<Token![:]>()?;
 
             match key.to_string().as_str() {
-                "enable" => set_field(&mut enable, &key, &content)?,
-                "endpoint" => set_field(&mut endpoint, &key, &content)?,
-                "transport" => set_field(&mut transport, &key, &content)?,
-                "headers" => set_field(&mut headers, &key, &content)?,
-                "resource_attributes" => set_field(&mut resource_attributes, &key, &content)?,
-                "buffered" => set_field(&mut buffered, &key, &content)?,
-                "scheduled_delay" => set_field(&mut scheduled_delay, &key, &content)?,
-                "export_timeout" => set_field(&mut export_timeout, &key, &content)?,
-                "max_queue_size" => set_field(&mut max_queue_size, &key, &content)?,
-                "max_export_batch_size" => set_field(&mut max_export_batch_size, &key, &content)?,
-                "flush_timeout" => set_field(&mut flush_timeout, &key, &content)?,
+                "enable" => set_field(&mut enable, &content)?,
+                "endpoint" => set_field(&mut endpoint, &content)?,
+                "transport" => set_field(&mut transport, &content)?,
+                "headers" => set_field(&mut headers, &content)?,
+                "resource_attributes" => set_field(&mut resource_attributes, &content)?,
+                "buffered" => set_field(&mut buffered, &content)?,
+                "scheduled_delay" => set_field(&mut scheduled_delay, &content)?,
+                "export_timeout" => set_field(&mut export_timeout, &content)?,
+                "max_queue_size" => set_field(&mut max_queue_size, &content)?,
+                "max_export_batch_size" => set_field(&mut max_export_batch_size, &content)?,
+                "flush_timeout" => set_field(&mut flush_timeout, &content)?,
                 _ => {
                     return Err(syn::Error::new(
                         key.span(),
