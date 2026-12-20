@@ -9,3 +9,5 @@ mod logging_test;
 mod metrics;
 
 mod tracing;
+
+mod otel;
