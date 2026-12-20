@@ -6,7 +6,7 @@ use syn::{Expr, ExprLit, Lit};
 
 #[test]
 fn single_literal_pair() {
-    let h: OTelHeadersAttributes = syn::parse_str(r#"[["a", "b"]]"#).unwrap();
+    let h: OTelHeadersAttributes = syn::parse_str(r#"[("a", "b")]"#).unwrap();
     assert_eq!(
         quote!(#h).to_string(),
         quote!(::std::vec::Vec::<(
@@ -22,7 +22,7 @@ fn single_literal_pair() {
 
 #[test]
 fn multiple_literal_pairs() {
-    let h: OTelHeadersAttributes = syn::parse_str(r#"[["a", "b"], ["c", "d"]]"#).unwrap();
+    let h: OTelHeadersAttributes = syn::parse_str(r#"[("a", "b"), ("c", "d")]"#).unwrap();
     assert_eq!(
         quote!(#h).to_string(),
         quote!(::std::vec::Vec::<(
@@ -58,7 +58,7 @@ fn empty_list() {
 
 #[test]
 fn trailing_commas() {
-    let h: OTelHeadersAttributes = syn::parse_str(r#"[["a", "b",], ["c", "d"],]"#).unwrap();
+    let h: OTelHeadersAttributes = syn::parse_str(r#"[("a", "b",), ("c", "d"),]"#).unwrap();
     assert_eq!(h.as_pairs().unwrap().len(), 2);
     assert_eq!(
         quote!(#h).to_string(),
@@ -82,7 +82,7 @@ fn trailing_commas() {
 #[test]
 fn as_pairs_keeps_order_and_count() {
     let h: OTelHeadersAttributes =
-        syn::parse_str(r#"[["a", "b"], ["c", token], [key, "e"]]"#).unwrap();
+        syn::parse_str(r#"[("a", "b"), ("c", token), (key, "e")]"#).unwrap();
     let p = h.as_pairs().unwrap();
     assert_eq!(p.len(), 3);
     match &p[0].0 {
@@ -97,14 +97,14 @@ fn as_pairs_keeps_order_and_count() {
 
 #[test]
 fn literal_list_has_no_outside_expr() {
-    let h: OTelHeadersAttributes = syn::parse_str(r#"[["a", "b"]]"#).unwrap();
+    let h: OTelHeadersAttributes = syn::parse_str(r#"[("a", "b")]"#).unwrap();
     assert!(h.as_expr().is_none());
     assert_eq!(h.as_pairs().unwrap().len(), 1);
 }
 
 #[test]
 fn path_value() {
-    let h: OTelHeadersAttributes = syn::parse_str(r#"[["authorization", token]]"#).unwrap();
+    let h: OTelHeadersAttributes = syn::parse_str(r#"[("authorization", token)]"#).unwrap();
     assert_eq!(
         quote!(#h).to_string(),
         quote!(::std::vec::Vec::<(
@@ -120,7 +120,7 @@ fn path_value() {
 
 #[test]
 fn multi_segment_path_value() {
-    let h: OTelHeadersAttributes = syn::parse_str(r#"[["a", Config::TENANT]]"#).unwrap();
+    let h: OTelHeadersAttributes = syn::parse_str(r#"[("a", Config::TENANT)]"#).unwrap();
     assert_eq!(
         quote!(#h).to_string(),
         quote!(::std::vec::Vec::<(
@@ -136,7 +136,7 @@ fn multi_segment_path_value() {
 
 #[test]
 fn field_value() {
-    let h: OTelHeadersAttributes = syn::parse_str(r#"[["x-tenant", cfg.tenant]]"#).unwrap();
+    let h: OTelHeadersAttributes = syn::parse_str(r#"[("x-tenant", cfg.tenant)]"#).unwrap();
     assert_eq!(
         quote!(#h).to_string(),
         quote!(::std::vec::Vec::<(
@@ -152,7 +152,7 @@ fn field_value() {
 
 #[test]
 fn function_call_value() {
-    let h: OTelHeadersAttributes = syn::parse_str(r#"[["x-id", make_id()]]"#).unwrap();
+    let h: OTelHeadersAttributes = syn::parse_str(r#"[("x-id", make_id())]"#).unwrap();
     assert_eq!(
         quote!(#h).to_string(),
         quote!(::std::vec::Vec::<(
@@ -168,7 +168,7 @@ fn function_call_value() {
 
 #[test]
 fn method_call_value() {
-    let h: OTelHeadersAttributes = syn::parse_str(r#"[["x-tenant", cfg.tenant()]]"#).unwrap();
+    let h: OTelHeadersAttributes = syn::parse_str(r#"[("x-tenant", cfg.tenant())]"#).unwrap();
     assert_eq!(
         quote!(#h).to_string(),
         quote!(::std::vec::Vec::<(
@@ -184,7 +184,7 @@ fn method_call_value() {
 
 #[test]
 fn reference_value() {
-    let h: OTelHeadersAttributes = syn::parse_str(r#"[["x-env", &env]]"#).unwrap();
+    let h: OTelHeadersAttributes = syn::parse_str(r#"[("x-env", &env)]"#).unwrap();
     assert_eq!(
         quote!(#h).to_string(),
         quote!(::std::vec::Vec::<(
@@ -200,7 +200,7 @@ fn reference_value() {
 
 #[test]
 fn macro_value() {
-    let h: OTelHeadersAttributes = syn::parse_str(r#"[["a", format!("{}-{}", x, y)]]"#).unwrap();
+    let h: OTelHeadersAttributes = syn::parse_str(r#"[("a", format!("{}-{}", x, y))]"#).unwrap();
     assert_eq!(
         quote!(#h).to_string(),
         quote!(::std::vec::Vec::<(
@@ -216,7 +216,7 @@ fn macro_value() {
 
 #[test]
 fn path_key() {
-    let h: OTelHeadersAttributes = syn::parse_str(r#"[[HEADER_NAME, "v"]]"#).unwrap();
+    let h: OTelHeadersAttributes = syn::parse_str(r#"[(HEADER_NAME, "v")]"#).unwrap();
     assert_eq!(
         quote!(#h).to_string(),
         quote!(::std::vec::Vec::<(
@@ -232,7 +232,7 @@ fn path_key() {
 
 #[test]
 fn expression_key_and_value() {
-    let h: OTelHeadersAttributes = syn::parse_str(r#"[[cfg.key(), &cfg.val]]"#).unwrap();
+    let h: OTelHeadersAttributes = syn::parse_str(r#"[(cfg.key(), &cfg.val)]"#).unwrap();
     assert_eq!(
         quote!(#h).to_string(),
         quote!(::std::vec::Vec::<(
@@ -248,7 +248,7 @@ fn expression_key_and_value() {
 
 #[test]
 fn bare_ident_is_a_path_not_a_string() {
-    let h: OTelHeadersAttributes = syn::parse_str("[[foo, bar]]").unwrap();
+    let h: OTelHeadersAttributes = syn::parse_str("[(foo, bar)]").unwrap();
     assert!(matches!(h.as_pairs().unwrap()[0].0, Expr::Path(_)));
     assert!(matches!(h.as_pairs().unwrap()[0].1, Expr::Path(_)));
     assert!(!quote!(#h).to_string().contains("String :: from"));
@@ -256,7 +256,7 @@ fn bare_ident_is_a_path_not_a_string() {
 
 #[test]
 fn negative_number_is_not_a_literal_and_is_accepted() {
-    let h: OTelHeadersAttributes = syn::parse_str(r#"[["a", -1]]"#).unwrap();
+    let h: OTelHeadersAttributes = syn::parse_str(r#"[("a", -1)]"#).unwrap();
     assert_eq!(
         quote!(#h).to_string(),
         quote!(::std::vec::Vec::<(
@@ -353,6 +353,7 @@ fn outside_macro() {
 fn outside_array_of_tuples_by_reference() {
     let h: OTelHeadersAttributes = syn::parse_str(r#"&[("a", "b"), ("c", "d")]"#).unwrap();
     assert!(matches!(h.as_expr(), Some(Expr::Reference(_))));
+    assert!(h.as_pairs().is_none());
 }
 
 #[test]
@@ -371,7 +372,7 @@ fn outside_expression_is_not_converted_per_element_at_macro_time() {
 
 #[test]
 fn error_integer_key() {
-    let e = syn::parse_str::<OTelHeadersAttributes>(r#"[[1, "b"]]"#).unwrap_err();
+    let e = syn::parse_str::<OTelHeadersAttributes>(r#"[(1, "b")]"#).unwrap_err();
     assert!(
         e.to_string()
             .contains("header key must be a string literal")
@@ -380,7 +381,7 @@ fn error_integer_key() {
 
 #[test]
 fn error_integer_value() {
-    let e = syn::parse_str::<OTelHeadersAttributes>(r#"[["a", 1]]"#).unwrap_err();
+    let e = syn::parse_str::<OTelHeadersAttributes>(r#"[("a", 1)]"#).unwrap_err();
     assert!(
         e.to_string()
             .contains("header value must be a string literal")
@@ -389,7 +390,7 @@ fn error_integer_value() {
 
 #[test]
 fn error_bool_value() {
-    let e = syn::parse_str::<OTelHeadersAttributes>(r#"[["a", true]]"#).unwrap_err();
+    let e = syn::parse_str::<OTelHeadersAttributes>(r#"[("a", true)]"#).unwrap_err();
     assert!(
         e.to_string()
             .contains("header value must be a string literal")
@@ -398,7 +399,7 @@ fn error_bool_value() {
 
 #[test]
 fn error_float_value() {
-    let e = syn::parse_str::<OTelHeadersAttributes>(r#"[["a", 1.5]]"#).unwrap_err();
+    let e = syn::parse_str::<OTelHeadersAttributes>(r#"[("a", 1.5)]"#).unwrap_err();
     assert!(
         e.to_string()
             .contains("header value must be a string literal")
@@ -407,7 +408,7 @@ fn error_float_value() {
 
 #[test]
 fn error_char_value() {
-    let e = syn::parse_str::<OTelHeadersAttributes>(r#"[["a", 'x']]"#).unwrap_err();
+    let e = syn::parse_str::<OTelHeadersAttributes>(r#"[("a", 'x')]"#).unwrap_err();
     assert!(
         e.to_string()
             .contains("header value must be a string literal")
@@ -416,7 +417,7 @@ fn error_char_value() {
 
 #[test]
 fn error_byte_string_value() {
-    let e = syn::parse_str::<OTelHeadersAttributes>(r#"[["a", b"x"]]"#).unwrap_err();
+    let e = syn::parse_str::<OTelHeadersAttributes>(r#"[("a", b"x")]"#).unwrap_err();
     assert!(
         e.to_string()
             .contains("header value must be a string literal")
@@ -425,43 +426,55 @@ fn error_byte_string_value() {
 
 #[test]
 fn error_empty_pair() {
-    let e = syn::parse_str::<OTelHeadersAttributes>("[[]]").unwrap_err();
+    let e = syn::parse_str::<OTelHeadersAttributes>("[()]").unwrap_err();
     assert!(e.to_string().contains("found an empty pair"));
 }
 
 #[test]
 fn error_one_element_pair() {
-    let e = syn::parse_str::<OTelHeadersAttributes>(r#"[["a"]]"#).unwrap_err();
+    let e = syn::parse_str::<OTelHeadersAttributes>(r#"[("a")]"#).unwrap_err();
     assert!(e.to_string().contains("found only one element"));
 }
 
 #[test]
 fn error_missing_value_after_comma() {
-    let e = syn::parse_str::<OTelHeadersAttributes>(r#"[["a",]]"#).unwrap_err();
+    let e = syn::parse_str::<OTelHeadersAttributes>(r#"[("a",)]"#).unwrap_err();
     assert!(e.to_string().contains("missing the value"));
 }
 
 #[test]
 fn error_three_element_pair() {
-    let e = syn::parse_str::<OTelHeadersAttributes>(r#"[["a", "b", "c"]]"#).unwrap_err();
+    let e = syn::parse_str::<OTelHeadersAttributes>(r#"[("a", "b", "c")]"#).unwrap_err();
     assert!(e.to_string().contains("expected exactly two elements"));
 }
 
 #[test]
 fn error_missing_comma_between_key_and_value() {
-    let e = syn::parse_str::<OTelHeadersAttributes>(r#"[["a" "b"]]"#).unwrap_err();
+    let e = syn::parse_str::<OTelHeadersAttributes>(r#"[("a" "b")]"#).unwrap_err();
     assert!(e.to_string().contains("expected `,`"));
 }
 
 #[test]
-fn error_entry_not_bracketed() {
-    assert!(syn::parse_str::<OTelHeadersAttributes>(r#"["a", "b"]"#).is_err());
+fn error_entry_not_parenthesized() {
+    let e = syn::parse_str::<OTelHeadersAttributes>(r#"["a", "b"]"#).unwrap_err();
+    assert!(e.to_string().contains("expected a (key, value) pair"));
 }
 
 #[test]
-fn error_bracketed_but_not_pairs() {
-    // A leading `[` always means the literal form, so a plain array is rejected.
-    assert!(syn::parse_str::<OTelHeadersAttributes>(r#"[("a", "b")]"#).is_err());
+fn error_old_nested_array_form() {
+    let e = syn::parse_str::<OTelHeadersAttributes>(r#"[["a", "b"]]"#).unwrap_err();
+    assert!(e.to_string().contains("expected a (key, value) pair"));
+}
+
+#[test]
+fn error_mixed_valid_and_bracketed_entry() {
+    let e = syn::parse_str::<OTelHeadersAttributes>(r#"[("a", "b"), ["c", "d"]]"#).unwrap_err();
+    assert!(e.to_string().contains("expected a (key, value) pair"));
+}
+
+#[test]
+fn error_missing_comma_between_entries() {
+    assert!(syn::parse_str::<OTelHeadersAttributes>(r#"[("a", "b") ("c", "d")]"#).is_err());
 }
 
 #[test]
@@ -483,6 +496,6 @@ fn error_empty_input() {
 
 #[test]
 fn error_trailing_tokens() {
-    assert!(syn::parse_str::<OTelHeadersAttributes>(r#"[["a", "b"]] extra"#).is_err());
+    assert!(syn::parse_str::<OTelHeadersAttributes>(r#"[("a", "b")] extra"#).is_err());
     assert!(syn::parse_str::<OTelHeadersAttributes>("headers extra").is_err());
 }

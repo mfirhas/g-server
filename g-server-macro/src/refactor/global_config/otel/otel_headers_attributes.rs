@@ -1,26 +1,28 @@
 use proc_macro2::TokenStream;
 use quote::{ToTokens, quote};
 use syn::{
-    Expr, ExprLit, Lit, Token, bracketed,
+    Expr, ExprLit, Lit, Token, bracketed, parenthesized,
     parse::{Parse, ParseStream},
     punctuated::Punctuated,
-    spanned::Spanned,
 };
 
 /// Accepted formats:
 ///
-/// 1. Literal list: [[key, value], [key2, value2], ...]
+/// 1. Literal list: [(key, value), (key2, value2), ...]
 ///    Each key and value is either a string literal or any expression
 ///    convertible to a string (path, field, function call, method call,
-///    reference, ...). Unquoted literals are rejected: `[[foo, bar]]` is read as
-///    the paths `foo` and `bar`, and `[[1, true]]` is a compile error.
-///    A trailing comma and an empty list `[]` are accepted.
+///    reference, ...). Unquoted literals are rejected: `[(foo, bar)]` is read as
+///    the paths `foo` and `bar`, and `[(1, true)]` is a compile error.
+///    A trailing comma (after a pair or after the list) and an empty list `[]`
+///    are accepted.
 ///
 /// 2. Any other expression (path, field, function call, method call, reference,
 ///    macro, ...) that yields an iterable of `(key, value)` pairs, each side
 ///    convertible with `ToString`. It is consumed by value, so pass
 ///    `&cfg.headers` to keep ownership. Examples: `headers`, `&cfg.headers`,
 ///    `make_headers()`, `&map` (HashMap/BTreeMap), `vec![("a", "b")]`.
+///    Anything starting with `[` is always read as the literal list, so for an
+///    array of tuples held in an expression use `&[...]` or `vec![...]`.
 ///
 /// Emits: Vec<(String, String)>
 #[derive(Debug)]
@@ -29,7 +31,7 @@ pub(crate) enum OTelHeadersAttributes {
     Expr(Expr),
 }
 
-/// One `[key, value]` entry of the literal form.
+/// One `(key, value)` entry of the literal form.
 struct HeaderPair(Expr, Expr);
 
 /// A key or a value: a string literal, or any non-literal expression.
@@ -53,29 +55,33 @@ fn part(input: ParseStream<'_>, what: &str) -> syn::Result<Expr> {
 
 impl Parse for HeaderPair {
     fn parse(input: ParseStream<'_>) -> syn::Result<Self> {
+        if !input.peek(syn::token::Paren) {
+            return Err(input.error("expected a (key, value) pair"));
+        }
+
         let content;
-        let bracket = bracketed!(content in input);
+        let paren = parenthesized!(content in input);
 
         if content.is_empty() {
             return Err(syn::Error::new(
-                bracket.span.join(),
-                "expected [key, value], found an empty pair",
+                paren.span.join(),
+                "expected (key, value), found an empty pair",
             ));
         }
         let key = part(&content, "key")?;
 
         if content.is_empty() {
             return Err(syn::Error::new(
-                bracket.span.join(),
-                "expected [key, value], found only one element",
+                paren.span.join(),
+                "expected (key, value), found only one element",
             ));
         }
         content.parse::<Token![,]>()?;
 
         if content.is_empty() {
             return Err(syn::Error::new(
-                bracket.span.join(),
-                "expected [key, value], missing the value",
+                paren.span.join(),
+                "expected (key, value), missing the value",
             ));
         }
         let val = part(&content, "value")?;
@@ -85,7 +91,7 @@ impl Parse for HeaderPair {
             content.parse::<Token![,]>()?;
         }
         if !content.is_empty() {
-            return Err(content.error("expected exactly two elements: [key, value]"));
+            return Err(content.error("expected exactly two elements: (key, value)"));
         }
 
         Ok(Self(key, val))
@@ -117,7 +123,7 @@ impl OTelHeadersAttributes {
             if let Expr::Lit(ExprLit { lit, .. }) = &expr {
                 return Err(syn::Error::new(
                     lit.span(),
-                    "expected [[key, value], ...] or an expression yielding (key, value) pairs, \
+                    "expected [(key, value), ...] or an expression yielding (key, value) pairs, \
                      found a literal",
                 ));
             }
