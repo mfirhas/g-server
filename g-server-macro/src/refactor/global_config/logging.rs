@@ -32,7 +32,7 @@ mod logger_init;
 mod logger_init_test;
 
 /// Parses a field value into `slot`. A repeated key overwrites the earlier one (last wins).
-fn set_field<T: Parse>(slot: &mut Option<T>, input: ParseStream<'_>) -> syn::Result<()> {
+pub(crate) fn set_field<T: Parse>(slot: &mut Option<T>, input: ParseStream<'_>) -> syn::Result<()> {
     *slot = Some(input.parse()?);
     Ok(())
 }
