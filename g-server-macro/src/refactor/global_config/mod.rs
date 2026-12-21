@@ -9,5 +9,7 @@ mod logging_test;
 mod metrics;
 
 mod tracing;
+#[cfg(test)]
+mod tracing_test;
 
 mod otel;
