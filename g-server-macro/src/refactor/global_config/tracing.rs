@@ -126,7 +126,7 @@ impl Tracing {
             }
 
             // Optional comma.
-            consume_comma(input)?;
+            consume_comma(&content)?;
         }
 
         Ok(Self {
@@ -452,7 +452,7 @@ impl OTelTracing {
             }
 
             // Optional comma.
-            consume_comma(input)?;
+            consume_comma(&content)?;
         }
 
         Ok(Self {
