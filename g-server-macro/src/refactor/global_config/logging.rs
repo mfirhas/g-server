@@ -8,18 +8,22 @@ use crate::refactor::types::{
 };
 
 mod log_level;
+pub(crate) use log_level::LogLevel;
 #[cfg(test)]
 mod log_level_test;
 
 mod log_format;
+pub(crate) use log_format::LogFormat;
 #[cfg(test)]
 mod log_format_test;
 
 mod log_output;
+pub(crate) use log_output::LogOutput;
 #[cfg(test)]
 mod log_output_test;
 
 mod log_time_offset;
+pub(crate) use log_time_offset::LogTimeOffset;
 #[cfg(test)]
 mod log_time_offset_test;
 
