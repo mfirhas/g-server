@@ -7,6 +7,8 @@ mod logging;
 mod logging_test;
 
 mod metrics;
+#[cfg(test)]
+mod metrics_test;
 
 mod tracing;
 #[cfg(test)]
