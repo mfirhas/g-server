@@ -21,6 +21,12 @@ fn accepts_and_wraps() {
         quote!(self.enabled),
         quote!(CONFIG.inner.enabled),
         quote!(tuple.0),
+        // function calls
+        quote!(foo()),
+        quote!(anu::foo()),
+        quote!(crate::config::is_enabled()),
+        quote!(<T as Trait>::is_enabled()),
+        quote!(Option::is_some(&x)),
         // method calls
         quote!(obj.is_enabled()),
         quote!(a.b().c()),
@@ -31,7 +37,6 @@ fn accepts_and_wraps() {
         quote!(obj.get().enabled),
         quote!(CONFIG.inner.is_enabled()),
         // parentheses
-        quote!((flag)),
         quote!((flag)),
         quote!((obj.enabled)),
         quote!((true)),
@@ -47,6 +52,31 @@ fn accepts_and_wraps() {
 }
 
 #[test]
+fn accepts_and_strips_references() {
+    // (input, expression expected inside `identity::<bool>`)
+    for (input, inner) in [
+        (quote!(&flag), quote!(flag)),
+        (quote!(&&flag), quote!(flag)),
+        (quote!(&mut flag), quote!(flag)),
+        (quote!(&config::FLAG), quote!(config::FLAG)),
+        (quote!(&obj.enabled), quote!(obj.enabled)),
+        (quote!(&foo()), quote!(foo())),
+        (quote!(&obj.is_enabled()), quote!(obj.is_enabled())),
+        (quote!(&true), quote!(true)),
+        (quote!((&flag)), quote!((flag))),
+        (quote!(&(flag)), quote!((flag))),
+        (quote!(&(&flag)), quote!((flag))),
+        // only outer references are stripped, not those in arguments
+        (quote!(&Option::is_some(&x)), quote!(Option::is_some(&x))),
+    ] {
+        let parsed = syn::parse2::<BoolExpr>(input.clone())
+            .unwrap_or_else(|e| panic!("`{input}` should parse, got: {e}"));
+        let want: Expr = syn::parse_quote!(::core::convert::identity::<bool>(#inner));
+        assert_eq!(parsed.as_expr(), &want, "wrong expansion for `{input}`");
+    }
+}
+
+#[test]
 fn rejects_with_validate_error() {
     let inputs = [
         // non-bool literals
@@ -56,14 +86,6 @@ fn rejects_with_validate_error() {
         quote!("true"),
         quote!('t'),
         quote!(b"true"),
-        // references
-        quote!(&flag),
-        quote!(&obj.enabled),
-        quote!(&true),
-        quote!((&flag)),
-        // free function calls
-        quote!(is_enabled()),
-        quote!(Option::is_some(&x)),
         // operators
         quote!(!flag),
         quote!(a && b),
@@ -89,6 +111,14 @@ fn rejects_with_validate_error() {
         quote!((!flag)),
         quote!((1)),
         quote!((a && b)),
+        // invalid expressions behind references
+        quote!(&1),
+        quote!(&"true"),
+        quote!(&!flag),
+        quote!(&(a && b)),
+        quote!(&arr[0]),
+        quote!(&{ flag }),
+        quote!((&1)),
     ];
 
     for input in inputs {
@@ -245,6 +275,34 @@ fn parses_chained_method_call() {
 }
 
 #[test]
+fn parses_function_call() {
+    let be: BoolExpr = syn::parse2(quote!(is_enabled())).unwrap();
+    assert_eq!(be.as_lit(), None);
+    assert_eq!(
+        quote!(#be).to_string(),
+        ":: core :: convert :: identity :: < bool > (is_enabled ())"
+    );
+}
+
+#[test]
+fn parses_reference_literal_is_lit() {
+    for (input, lit) in [(quote!(&true), true), (quote!(&&false), false)] {
+        let be: BoolExpr = syn::parse2(input.clone()).unwrap();
+        assert_eq!(be.as_lit(), Some(lit), "input: {input}");
+    }
+}
+
+#[test]
+fn parses_paren_reference_literal_is_not_lit() {
+    let be: BoolExpr = syn::parse2(quote!((&true))).unwrap();
+    assert_eq!(be.as_lit(), None);
+    assert_eq!(
+        quote!(#be).to_string(),
+        ":: core :: convert :: identity :: < bool > ((true))"
+    );
+}
+
+#[test]
 fn parses_paren_literal_true_is_not_lit() {
     let be: BoolExpr = syn::parse2(quote!((true))).unwrap();
     assert_eq!(be.as_lit(), None);
@@ -277,11 +335,6 @@ fn rejects_string_literal() {
 #[test]
 fn rejects_binary_op() {
     assert!(syn::parse2::<BoolExpr>(quote!(a && b)).is_err());
-}
-
-#[test]
-fn rejects_call() {
-    assert!(syn::parse2::<BoolExpr>(quote!(foo())).is_err());
 }
 
 #[test]

@@ -7,8 +7,8 @@ use syn::{
     spanned::Spanned,
 };
 
-pub(super) const ERR_PARSE_BOOL_EXPR: &str =
-    "expected true, false, path, field access, or method call returning bool";
+pub(super) const ERR_PARSE_BOOL_EXPR: &str = "expected true, false, path, field access, \
+     function call, method call, or reference returning bool";
 
 #[derive(Debug, Clone)]
 pub(crate) struct BoolExpr {
@@ -41,11 +41,27 @@ impl BoolExpr {
             Expr::Path(_) => Ok(()),
             // obj.enabled, self.a.b
             Expr::Field(_) => Ok(()),
+            // is_enabled(), config::is_enabled()
+            Expr::Call(_) => Ok(()),
             // obj.is_enabled(), a.b().c()
             Expr::MethodCall(_) => Ok(()),
+            // &x: check what's behind the reference
+            Expr::Reference(r) => Self::validate(&r.expr),
             // (x): check what's inside the parens
             Expr::Paren(p) => Self::validate(&p.expr),
             other => Err(syn::Error::new_spanned(other, ERR_PARSE_BOOL_EXPR)),
+        }
+    }
+
+    /// Removes `&`, including inside parens, because `identity::<bool>` rejects `&bool`.
+    fn strip_refs(expr: Expr) -> Expr {
+        match expr {
+            Expr::Reference(r) => Self::strip_refs(*r.expr),
+            Expr::Paren(mut p) => {
+                p.expr = Box::new(Self::strip_refs(*p.expr));
+                Expr::Paren(p)
+            }
+            other => other,
         }
     }
 
@@ -65,6 +81,7 @@ impl Parse for BoolExpr {
     fn parse(input: ParseStream<'_>) -> syn::Result<Self> {
         let expr: Expr = input.parse()?;
         Self::validate(&expr)?;
+        let expr = Self::strip_refs(expr);
 
         // Literal bools are already guaranteed to be `bool`; no wrapping needed.
         let lit = Self::extract_lit(&expr);
