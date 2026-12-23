@@ -8,6 +8,8 @@ pub(crate) mod duration_expr;
 
 pub(crate) mod byte_size_expr;
 
+pub(crate) mod list_f64;
+
 #[cfg(test)]
 mod bool_expr_test;
 
@@ -22,3 +24,6 @@ mod duration_expr_test;
 
 #[cfg(test)]
 mod byte_size_expr_test;
+
+#[cfg(test)]
+mod list_f64_test;
