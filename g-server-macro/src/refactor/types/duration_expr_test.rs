@@ -123,6 +123,12 @@ fn runtime_values_are_checked_as_duration() {
         quote!(obj.get(1)),
         quote!(x.unwrap_or_default()),
         quote!(obj.get().timeout),
+        // function calls
+        quote!(get_timeout()),
+        quote!(config::timeout()),
+        quote!(Duration::from_secs(1)),
+        quote!(f(a, b)),
+        quote!(<T as Trait>::timeout()),
     ];
 
     for input in inputs {
@@ -141,12 +147,42 @@ fn runtime_values_are_checked_as_duration() {
 }
 
 #[test]
+fn references_are_cloned() {
+    let inputs = [
+        quote!(&timeout),
+        quote!(&mut timeout),
+        quote!(&&timeout),
+        quote!(&obj.timeout),
+        quote!(&config::TIMEOUT),
+        quote!(&obj.timeout()),
+        quote!(&get_timeout()),
+        // the macro accepts any reference, rustc rejects the type
+        quote!(&"1s"),
+    ];
+
+    for input in inputs {
+        let parsed = syn::parse2::<DurationExpr>(input.clone())
+            .unwrap_or_else(|e| panic!("`{input}` should parse, got: {e}"));
+        let want: Expr = syn::parse_quote!(
+            <::core::time::Duration as ::core::clone::Clone>::clone(#input)
+        );
+        assert_eq!(
+            parsed.duration(),
+            None,
+            "`{input}` is not known at compile time"
+        );
+        assert_eq!(parsed.as_expr(), &want, "wrong expansion for `{input}`");
+    }
+}
+
+#[test]
 fn parentheses_are_dropped() {
     let cases = [
         (quote!((timeout)), quote!(timeout)),
         (quote!((timeout)), quote!(timeout)),
         (quote!((obj.timeout)), quote!(obj.timeout)),
         (quote!((obj.timeout())), quote!(obj.timeout())),
+        (quote!((get_timeout())), quote!(get_timeout())),
     ];
 
     for (input, inner) in cases {
@@ -156,6 +192,15 @@ fn parentheses_are_dropped() {
         );
         assert_eq!(parsed.as_expr(), &want, "wrong expansion for `{input}`");
     }
+}
+
+#[test]
+fn parenthesized_references_are_cloned() {
+    let parsed = syn::parse2::<DurationExpr>(quote!((&timeout))).unwrap();
+    let want: Expr = syn::parse_quote!(<::core::time::Duration as ::core::clone::Clone>::clone(
+        &timeout
+    ));
+    assert_eq!(parsed.as_expr(), &want);
 }
 
 #[test]
@@ -236,14 +281,6 @@ fn rejects_non_duration_tokens_with_shape_error() {
         quote!(true),
         quote!('c'),
         quote!(b"1s"),
-        // references
-        quote!(&"1s"),
-        quote!(&timeout),
-        quote!(&obj.timeout),
-        quote!((&timeout)),
-        // free function calls
-        quote!(get_timeout()),
-        quote!(Duration::from_secs(1)),
         // operators
         quote!(1s + 2s),
         quote!(a + b),
@@ -257,6 +294,11 @@ fn rejects_non_duration_tokens_with_shape_error() {
         quote!(x as u64),
         quote!(*timeout),
         quote!(timeout?),
+        quote!(*&timeout),
+        quote!(&timeout as u64),
+        quote!(get_timeout()?),
+        quote!(get_timeout() * 2),
+        quote!(format!("{}s", 1)),
         // tuples
         quote!((timeout,)),
         quote!((a, b)),
@@ -286,6 +328,8 @@ fn rejects_trailing_tokens() {
         quote!("1s" "2s"),
         quote!(timeout extra),
         quote!(obj.timeout, 2s),
+        quote!(get_timeout() extra),
+        quote!(&timeout extra),
     ] {
         let err = syn::parse2::<DurationExpr>(input.clone())
             .err()

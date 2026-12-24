@@ -8,7 +8,7 @@ use syn::{
     spanned::Spanned,
 };
 
-pub(super) const ERR_PARSE_DURATION_EXPR: &str = "expected a duration: a string like \"1500ms\", a literal like 1500ms (units: us, ms, s, m, h; default ms), or a path, field access or method call returning a Duration";
+pub(super) const ERR_PARSE_DURATION_EXPR: &str = "expected a duration: a string like \"1500ms\", a literal like 1500ms (units: us, ms, s, m, h; default ms), or a path, field access or function/method call returning a Duration, or a reference to a Duration";
 
 #[derive(Debug, Clone)]
 pub(crate) struct DurationExpr {
@@ -23,7 +23,8 @@ impl DurationExpr {
     }
 
     /// `Duration::new(secs, nanos)` for literals, or the user's expression
-    /// checked to be a `Duration` for paths, fields and method calls.
+    /// checked to be a `Duration` for paths, fields and calls. References are
+    /// cloned, so every form gives an owned `Duration`.
     pub(crate) fn as_expr(&self) -> &Expr {
         &self.expr
     }
@@ -133,12 +134,22 @@ impl DurationExpr {
                     "durations cannot be negative",
                 ))
             }
-            // NAME, config::NAME, var / obj.field / obj.get(), a.b().c()
+            // NAME, config::NAME, var / obj.field / obj.get(), a.b().c() / get()
             // The value must already be a Duration: the call below makes the
             // compiler check that, with the error pointing at the user's code.
-            Expr::Path(_) | Expr::Field(_) | Expr::MethodCall(_) => {
+            Expr::Path(_) | Expr::Field(_) | Expr::MethodCall(_) | Expr::Call(_) => {
                 let wrapped: Expr = parse_quote_spanned! {span =>
                     ::core::convert::identity::<::core::time::Duration>(#expr)
+                };
+
+                Ok((wrapped, None))
+            }
+            // &x, &obj.field, &get()
+            // `clone` takes a `&Duration`, so deref coercion also accepts
+            // `&&Duration`, `&Box<Duration>` and the like.
+            Expr::Reference(_) => {
+                let wrapped: Expr = parse_quote_spanned! {span =>
+                    <::core::time::Duration as ::core::clone::Clone>::clone(#expr)
                 };
 
                 Ok((wrapped, None))
