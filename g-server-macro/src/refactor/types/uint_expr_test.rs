@@ -51,16 +51,47 @@ fn non_literals_are_wrapped_in_into() {
         quote!(x.unwrap_or(0)),
         // mixed chains
         quote!(obj.get().count),
+        // function calls
+        quote!(get_count()),
+        quote!(config::count()),
+        quote!(u64::from(x)),
+        quote!(f(a, b)),
+        quote!(<T as Trait>::count()),
         // parentheses
         quote!((count)),
         quote!((count)),
         quote!((obj.count)),
+        quote!((get_count())),
     ];
 
     for input in inputs {
         let parsed = syn::parse2::<UIntExpr>(input.clone())
             .unwrap_or_else(|e| panic!("`{input}` should parse, got: {e}"));
         let want: Expr = syn::parse_quote!(::core::convert::Into::<u64>::into(#input));
+        assert_eq!(parsed.as_expr(), &want, "wrong expansion for `{input}`");
+    }
+}
+
+#[test]
+fn references_are_cloned_then_converted() {
+    let cases = [
+        (quote!(&count), quote!(&count)),
+        (quote!(&mut count), quote!(&mut count)),
+        (quote!(&obj.count), quote!(&obj.count)),
+        (quote!(&config::COUNT), quote!(&config::COUNT)),
+        (quote!(&obj.count()), quote!(&obj.count())),
+        (quote!(&get_count()), quote!(&get_count())),
+        // outer parentheses are dropped
+        (quote!((&count)), quote!(&count)),
+    ];
+
+    for (input, inner) in cases {
+        let parsed = syn::parse2::<UIntExpr>(input.clone())
+            .unwrap_or_else(|e| panic!("`{input}` should parse, got: {e}"));
+        let want: Expr = syn::parse_quote!(
+            ::core::convert::Into::<u64>::into(::core::clone::Clone::clone(#inner))
+        );
+        assert_eq!(parsed.as_lit(), None, "`{input}`");
         assert_eq!(parsed.as_expr(), &want, "wrong expansion for `{input}`");
     }
 }
@@ -78,12 +109,6 @@ fn rejects_with_validate_error() {
         quote!(true),
         quote!('c'),
         quote!(b"bytes"),
-        // references: `u64: From<&T>` doesn't exist
-        quote!(&count),
-        quote!(&obj.count),
-        quote!((&count)),
-        // free function calls
-        quote!(get_count()),
         // other expressions
         quote!(a + b),
         quote!(arr[0]),
@@ -93,6 +118,10 @@ fn rejects_with_validate_error() {
         quote!(x as u64),
         quote!(*count),
         quote!(count?),
+        quote!(*&count),
+        quote!(&count as u64),
+        quote!(get_count()?),
+        quote!(get_count() + 1),
         // tuples
         quote!((count,)),
         quote!((a, b)),
@@ -137,7 +166,13 @@ fn rejects_literals_over_u64_max() {
 
 #[test]
 fn rejects_with_syntax_error() {
-    for input in [quote!(), quote!(count extra), quote!(a, b)] {
+    for input in [
+        quote!(),
+        quote!(count extra),
+        quote!(a, b),
+        quote!(get_count() extra),
+        quote!(&count extra),
+    ] {
         let err = syn::parse2::<UIntExpr>(input.clone())
             .err()
             .unwrap_or_else(|| panic!("`{input}` should be rejected"));
@@ -270,6 +305,26 @@ fn parses_method_call() {
 }
 
 #[test]
+fn parses_function_call() {
+    let ue: UIntExpr = syn::parse2(quote!(get_uint64())).unwrap();
+    assert_eq!(ue.as_lit(), None);
+    assert_eq!(
+        quote!(#ue).to_string(),
+        ":: core :: convert :: Into :: < u64 > :: into (get_uint64 ())"
+    );
+}
+
+#[test]
+fn parses_reference() {
+    let ue: UIntExpr = syn::parse2(quote!(&NUMBER)).unwrap();
+    assert_eq!(ue.as_lit(), None);
+    assert_eq!(
+        quote!(#ue).to_string(),
+        ":: core :: convert :: Into :: < u64 > :: into (:: core :: clone :: Clone :: clone (& NUMBER))"
+    );
+}
+
+#[test]
 fn rejects_negative_literal() {
     assert!(syn::parse2::<UIntExpr>(quote!(-1)).is_err());
 }
@@ -297,9 +352,4 @@ fn rejects_overflowing_literal() {
 #[test]
 fn rejects_binary_op() {
     assert!(syn::parse2::<UIntExpr>(quote!(a + b)).is_err());
-}
-
-#[test]
-fn rejects_call() {
-    assert!(syn::parse2::<UIntExpr>(quote!(foo())).is_err());
 }

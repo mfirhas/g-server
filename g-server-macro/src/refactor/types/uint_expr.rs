@@ -7,7 +7,7 @@ use syn::{
     spanned::Spanned,
 };
 
-pub(super) const ERR_PARSE_UINT_EXPR: &str = "expected a uint literal, path, field access, or method call returning value convertible to uint64";
+pub(super) const ERR_PARSE_UINT_EXPR: &str = "expected a uint literal, path, field access, function/method call, or reference giving a value convertible to u64";
 
 pub(crate) struct UIntExpr {
     expr: Expr,
@@ -23,7 +23,7 @@ impl UIntExpr {
         self.expr
     }
 
-    /// `Some(42)` if the input was a bare integer literal, otherwise `None`.
+    /// `Some(42)` if the input was an integer literal, otherwise `None`.
     pub(crate) fn as_lit(&self) -> Option<u64> {
         self.lit
     }
@@ -46,6 +46,10 @@ impl UIntExpr {
                 let v = i.base10_parse::<u64>()?;
                 parse_quote_spanned! {span => #v }
             }
+            // `clone` turns `&T` into `T`, which is then converted
+            Expr::Reference(_) => parse_quote_spanned! {span =>
+                ::core::convert::Into::<u64>::into(::core::clone::Clone::clone(#inner))
+            },
             _ => parse_quote_spanned! {span =>
                 ::core::convert::Into::<u64>::into(#expr)
             },
@@ -54,8 +58,8 @@ impl UIntExpr {
         Ok(Self { expr: wrapped, lit })
     }
 
-    /// Extract the integer literal if the expression is a bare `42`.
-    /// Does *not* look through parens — `(42)` stays non-literal.
+    /// Extract the integer literal if the expression is `42`,
+    /// looking through parens, so `(42)` is a literal too.
     fn extract_lit(expr: &Expr) -> syn::Result<Option<u64>> {
         let mut inner = expr;
         while let Expr::Paren(p) = inner {
@@ -81,6 +85,10 @@ impl UIntExpr {
             Expr::Field(_) => Ok(()),
             // obj.return_uint64(), a.b().c()
             Expr::MethodCall(_) => Ok(()),
+            // get_uint64(), config::get(), u64::from(x)
+            Expr::Call(_) => Ok(()),
+            // &var, &obj.field, &get()
+            Expr::Reference(_) => Ok(()),
             // (x) — check what's inside the parens
             Expr::Paren(p) => Self::validate(&p.expr),
             other => Err(syn::Error::new_spanned(other, ERR_PARSE_UINT_EXPR)),
