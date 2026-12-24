@@ -136,6 +136,14 @@ fn path_is_resolved_at_runtime() {
 }
 
 #[test]
+fn path_is_resolved_at_runtime_single_segment_path() {
+    let format: LogFormat = syn::parse_str("babi").unwrap();
+    let out = format.to_token_stream().to_string();
+    assert!(out.starts_with("match"));
+    assert_eq!(out.matches(&quote!(babi).to_string()).count(), 1);
+}
+
+#[test]
 fn path_starting_with_a_format_name_is_resolved_at_runtime() {
     let format: LogFormat = syn::parse_str("json::FORMAT").unwrap();
     let out = format.to_token_stream().to_string();
