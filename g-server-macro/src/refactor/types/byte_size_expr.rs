@@ -7,7 +7,7 @@ use syn::{
     spanned::Spanned,
 };
 
-pub(super) const ERR_PARSE_BYTE_SIZE_EXPR: &str = "expected a byte size: a string like \"10KB\", a literal like 10KB (units: B, KB, MB; default B), or a path, field access, or function/method call giving a u64 (bytes) or something convertible to a string like \"10KB\"";
+pub(super) const ERR_PARSE_BYTE_SIZE_EXPR: &str = "expected a byte size: a string like \"10KiB\", a literal like 10KiB (units: B, KiB, MiB, case-insensitive; default B), or a path, field access, or function/method call giving a u64 (bytes) or something convertible to a string like \"10KiB\"";
 
 pub(crate) struct ByteSizeExpr {
     expr: Expr,
@@ -34,17 +34,17 @@ impl ByteSizeExpr {
     fn from_number_and_unit(n: u64, unit: &str) -> Result<u64, String> {
         let too_large = || format!("size is too large: {n}{unit}");
 
-        match unit {
-            "" | "B" => Ok(n),
-            "KB" => n.checked_mul(1 << 10).ok_or_else(too_large),
-            "MB" => n.checked_mul(1 << 20).ok_or_else(too_large),
-            other => Err(format!(
-                "unknown/unsupported size unit `{other}`, expected one of: B, KB, MB"
+        match unit.to_ascii_lowercase().as_str() {
+            "" | "b" => Ok(n),
+            "kib" => n.checked_mul(1 << 10).ok_or_else(too_large),
+            "mib" => n.checked_mul(1 << 20).ok_or_else(too_large),
+            _ => Err(format!(
+                "unknown/unsupported size unit `{unit}`, expected one of: B, KiB, MiB"
             )),
         }
     }
 
-    /// "10B", "10KB", "10MB", "10" (no unit means bytes)
+    /// "10B", "10KiB", "10MiB", "10" (no unit means bytes)
     fn parse_str(s: &str) -> Result<u64, String> {
         // surrounding spaces are trimmed, spaces inside are rejected
         let s = s.trim();
@@ -57,7 +57,7 @@ impl ByteSizeExpr {
         let (digits, unit) = s.split_at(split);
 
         if digits.is_empty() {
-            return Err(format!("expected a number like \"10KB\", got `{s}`"));
+            return Err(format!("expected a number like \"10KiB\", got `{s}`"));
         }
 
         let n = digits
@@ -67,7 +67,7 @@ impl ByteSizeExpr {
         Self::from_number_and_unit(n, unit)
     }
 
-    /// 10B, 10KB, 10MB, 10 (the unit is the literal's suffix)
+    /// 10B, 10KiB, 10MiB, 10 (the unit is the literal's suffix)
     fn parse_int(i: &LitInt) -> Result<u64, String> {
         let digits = i.base10_digits();
 
@@ -81,7 +81,7 @@ impl ByteSizeExpr {
     /// Validates `expr` and returns the size in bytes.
     fn convert(expr: &Expr) -> syn::Result<(Expr, Option<u64>)> {
         match expr {
-            // "10KB", 10KB, 10
+            // "10KiB", 10KiB, 10
             Expr::Lit(ExprLit { lit, .. }) => {
                 let size = match lit {
                     Lit::Str(s) => Self::parse_str(&s.value()),
@@ -99,7 +99,7 @@ impl ByteSizeExpr {
 
                 Ok((wrapped, Some(size)))
             }
-            // -10KB, -10, -1.5
+            // -10KiB, -10, -1.5
             Expr::Unary(ExprUnary {
                 op: UnOp::Neg(_),
                 expr: inner,
@@ -119,7 +119,7 @@ impl ByteSizeExpr {
 
             // NAME, config::NAME, var / obj.field / obj.get() / get() / &x
             // Anything convertible to a string: converted with `ToString`
-            // and parsed as a size string at runtime ("10KB", "512", or a
+            // and parsed as a size string at runtime ("10KiB", "512", or a
             // `u64` printed as digits, which is just that many bytes).
             Expr::Path(_)
             | Expr::Field(_)
@@ -145,7 +145,7 @@ impl ByteSizeExpr {
 
                         if __digits.is_empty() {
                             ::core::panic!(
-                                "invalid byte size {:?}: expected a number like \"10KB\"", __s
+                                "invalid byte size {:?}: expected a number like \"10KiB\"", __s
                             );
                         }
 
@@ -156,12 +156,12 @@ impl ByteSizeExpr {
                             ),
                         };
 
-                        let __scale: u64 = match __unit {
-                            "" | "B" => 1,
-                            "KB" => 1 << 10,
-                            "MB" => 1 << 20,
+                        let __scale: u64 = match __unit.to_ascii_lowercase().as_str() {
+                            "" | "b" => 1,
+                            "kib" => 1 << 10,
+                            "mib" => 1 << 20,
                             _ => ::core::panic!(
-                                "invalid byte size {:?}: unknown size unit `{}`, expected one of: B, KB, MB",
+                                "invalid byte size {:?}: unknown size unit `{}`, expected one of: B, KiB, MiB (case-insensitive)",
                                 __s, __unit
                             ),
                         };
