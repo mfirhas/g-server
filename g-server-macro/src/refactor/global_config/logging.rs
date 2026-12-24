@@ -1,3 +1,4 @@
+use super::super::utils::consume_comma;
 use proc_macro2::TokenStream;
 use quote::{ToTokens, quote};
 use syn::parse::{Parse, ParseStream};
@@ -147,9 +148,7 @@ impl Logging {
             }
 
             // Optional comma.
-            if content.peek(Token![,]) {
-                content.parse::<Token![,]>()?;
-            }
+            consume_comma(&content)?;
         }
 
         Ok(Self {
@@ -286,9 +285,7 @@ impl OTelLogging {
             }
 
             // Optional comma.
-            if content.peek(Token![,]) {
-                content.parse::<Token![,]>()?;
-            }
+            consume_comma(&content)?;
         }
 
         Ok(Self {
