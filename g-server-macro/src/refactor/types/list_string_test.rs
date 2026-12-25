@@ -59,6 +59,11 @@ fn parses_path() {
 }
 
 #[test]
+fn parses_multi_path() {
+    assert_expr(quote!(this::NAMES));
+}
+
+#[test]
 fn parses_reference_to_path() {
     assert_expr(quote!(&NAMES));
 }
