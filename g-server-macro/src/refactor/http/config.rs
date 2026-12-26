@@ -9,3 +9,7 @@ mod compression_test;
 mod tls;
 #[cfg(test)]
 mod tls_test;
+
+mod custom_error;
+#[cfg(test)]
+mod custom_error_test;
