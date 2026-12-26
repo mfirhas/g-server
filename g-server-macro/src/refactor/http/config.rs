@@ -17,3 +17,7 @@ mod custom_error_test;
 mod custom_error_with_msg;
 #[cfg(test)]
 mod custom_error_with_msg_test;
+
+mod request_id;
+#[cfg(test)]
+mod request_id_test;
