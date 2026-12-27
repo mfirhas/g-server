@@ -205,7 +205,10 @@ fn generate_tokens_for_string_literals() {
     assert_eq!(
         list.to_token_stream().to_string(),
         quote! {
-            ::std::vec::Vec::<::std::string::String>::from(["GET", "POST"])
+            ::std::vec::Vec::<::g_server::http::Method>::from([
+                ::g_server::http::Method::GET,
+                ::g_server::http::Method::POST
+            ])
         }
         .to_string()
     );
@@ -218,7 +221,10 @@ fn generate_tokens_for_unquoted_methods() {
     assert_eq!(
         list.to_token_stream().to_string(),
         quote! {
-            ::std::vec::Vec::<::std::string::String>::from([Get, Post])
+            ::std::vec::Vec::<::g_server::http::Method>::from([
+                ::g_server::http::Method::GET,
+                ::g_server::http::Method::POST
+            ])
         }
         .to_string()
     );
@@ -233,10 +239,15 @@ fn generate_tokens_for_expression() {
         quote! {
             ::core::iter::IntoIterator::into_iter(methods)
                 .map(|__v| {
-                    ::std::string::ToString::to_string(&__v)
-                        .to_ascii_uppercase()
+                    let __name = ::std::string::ToString::to_string(&__v)
+                        .to_ascii_uppercase();
+
+                    ::g_server::http::Method::from_bytes(__name.as_bytes())
+                        .unwrap_or_else(|_| {
+                            ::core::panic!("invalid HTTP method `{}`", __name)
+                        })
                 })
-                .collect::<::std::vec::Vec<::std::string::String>>()
+                .collect::<::std::vec::Vec<::g_server::http::Method>>()
         }
         .to_string()
     );
@@ -251,10 +262,15 @@ fn generate_tokens_for_function_call() {
         quote! {
             ::core::iter::IntoIterator::into_iter(get_methods())
                 .map(|__v| {
-                    ::std::string::ToString::to_string(&__v)
-                        .to_ascii_uppercase()
+                    let __name = ::std::string::ToString::to_string(&__v)
+                        .to_ascii_uppercase();
+
+                    ::g_server::http::Method::from_bytes(__name.as_bytes())
+                        .unwrap_or_else(|_| {
+                            ::core::panic!("invalid HTTP method `{}`", __name)
+                        })
                 })
-                .collect::<::std::vec::Vec<::std::string::String>>()
+                .collect::<::std::vec::Vec<::g_server::http::Method>>()
         }
         .to_string()
     );
