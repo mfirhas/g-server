@@ -1,4 +1,4 @@
-use super::super::super::types::{bool_expr::BoolExpr, list_f64::ListF64};
+use super::super::super::types::{bool_expr::BoolExpr, list_f64_expr::ListF64Expr};
 use super::otel_metrics_bucket_histogram::BucketHistogram;
 use quote::{ToTokens, quote};
 
@@ -35,7 +35,7 @@ fn bucket_histogram_emits_default_then_assignments() {
     let got = syn::parse_str::<BucketHistogram>("{ record_min_max: false, boundaries: [1, 2] }")
         .unwrap()
         .to_token_stream();
-    let boundaries = syn::parse_str::<ListF64>("[1, 2]").unwrap();
+    let boundaries = syn::parse_str::<ListF64Expr>("[1, 2]").unwrap();
     let record_min_max = syn::parse_str::<BoolExpr>("false").unwrap();
     let want = quote! {{
         let mut __histogram =
@@ -62,7 +62,7 @@ fn bucket_histogram_accepts_non_literal_values() {
         let got = syn::parse_str::<BucketHistogram>(&src)
             .unwrap()
             .to_token_stream();
-        let boundaries = syn::parse_str::<ListF64>(boundaries).unwrap();
+        let boundaries = syn::parse_str::<ListF64Expr>(boundaries).unwrap();
         let record_min_max = syn::parse_str::<BoolExpr>(record_min_max).unwrap();
         let want = quote! {{
             let mut __histogram =

@@ -1,5 +1,5 @@
 use super::super::super::types::bool_expr::BoolExpr;
-use super::super::super::types::list_f64::ListF64;
+use super::super::super::types::list_f64_expr::ListF64Expr;
 use super::super::super::utils::consume_comma;
 use proc_macro2::TokenStream;
 use quote::{ToTokens, quote};
@@ -24,7 +24,7 @@ use syn::{
 ///
 /// Repeating keys overwrite.
 pub(crate) struct BucketHistogram {
-    pub boundaries: Option<ListF64>,
+    pub boundaries: Option<ListF64Expr>,
     pub record_min_max: Option<BoolExpr>,
 }
 

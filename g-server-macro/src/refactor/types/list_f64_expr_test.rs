@@ -1,4 +1,4 @@
-use super::list_f64::ListF64;
+use super::list_f64_expr::ListF64Expr;
 use quote::{ToTokens, quote};
 use syn::Expr;
 
@@ -12,9 +12,9 @@ fn list_f64_parses_array_as_items() {
         ("&&[1.0]", 1),
         ("[A, c.x, f(), c.m(), &A, -A]", 6),
     ] {
-        let list = syn::parse_str::<ListF64>(src).unwrap();
+        let list = syn::parse_str::<ListF64Expr>(src).unwrap();
         assert!(
-            matches!(list, ListF64::Items(ref items) if items.len() == len),
+            matches!(list, ListF64Expr::Items(ref items) if items.len() == len),
             "input: {src}"
         );
     }
@@ -23,11 +23,11 @@ fn list_f64_parses_array_as_items() {
 #[test]
 fn list_f64_parses_value_as_expr() {
     for src in ["BOUNDS", "crate::BOUNDS", "c.v", "g()", "c.all()", "&c.v"] {
-        let list = syn::parse_str::<ListF64>(src).unwrap();
+        let list = syn::parse_str::<ListF64Expr>(src).unwrap();
         let want: Expr = syn::parse_str(src).unwrap();
         let want = quote!(#want).to_string();
         assert!(
-            matches!(list, ListF64::Expr(ref e) if quote!(#e).to_string() == want),
+            matches!(list, ListF64Expr::Expr(ref e) if quote!(#e).to_string() == want),
             "input: {src}"
         );
     }
@@ -41,7 +41,9 @@ fn list_f64_emits_literals() {
         ("[1, -2]", quote!([1.0_f64, -2.0_f64])),
         ("[&1, &2.5]", quote!([1.0_f64, 2.5])),
     ] {
-        let got = syn::parse_str::<ListF64>(src).unwrap().to_token_stream();
+        let got = syn::parse_str::<ListF64Expr>(src)
+            .unwrap()
+            .to_token_stream();
         let want = quote!(::std::vec::Vec::<f64>::from(#want));
         assert_eq!(got.to_string(), want.to_string(), "input: {src}");
     }
@@ -49,7 +51,7 @@ fn list_f64_emits_literals() {
 
 #[test]
 fn list_f64_emits_borrow_for_non_literal_items() {
-    let got = syn::parse_str::<ListF64>("[1.0, &A, -B]")
+    let got = syn::parse_str::<ListF64Expr>("[1.0, &A, -B]")
         .unwrap()
         .to_token_stream();
     let want = quote!(::std::vec::Vec::<f64>::from([
@@ -62,7 +64,9 @@ fn list_f64_emits_borrow_for_non_literal_items() {
 
 #[test]
 fn list_f64_emits_collect_for_expr() {
-    let got = syn::parse_str::<ListF64>("&c.v").unwrap().to_token_stream();
+    let got = syn::parse_str::<ListF64Expr>("&c.v")
+        .unwrap()
+        .to_token_stream();
     let want = quote! {
         ::core::iter::IntoIterator::into_iter(&c.v)
             .map(|__v| *::core::borrow::Borrow::<f64>::borrow(&__v))
@@ -83,7 +87,7 @@ fn list_f64_rejects_unsupported_list() {
         "{ BOUNDS }",
         "&1",
     ] {
-        let err = syn::parse_str::<ListF64>(src).err().unwrap();
+        let err = syn::parse_str::<ListF64Expr>(src).err().unwrap();
         assert!(
             err.to_string().starts_with("expected an array,"),
             "input: {src}, got: {err}"
@@ -101,7 +105,7 @@ fn list_f64_rejects_unsupported_item() {
         "[f!()]",
         "[-(a + b)]",
     ] {
-        let err = syn::parse_str::<ListF64>(src).err().unwrap();
+        let err = syn::parse_str::<ListF64Expr>(src).err().unwrap();
         assert!(
             err.to_string().starts_with("expected a number,"),
             "input: {src}, got: {err}"
@@ -112,6 +116,6 @@ fn list_f64_rejects_unsupported_item() {
 #[test]
 fn list_f64_rejects_non_number_literal_item() {
     for src in ["[\"1.0\"]", "[true]", "['a']", "[-\"a\"]"] {
-        assert!(syn::parse_str::<ListF64>(src).is_err(), "input: {src}");
+        assert!(syn::parse_str::<ListF64Expr>(src).is_err(), "input: {src}");
     }
 }

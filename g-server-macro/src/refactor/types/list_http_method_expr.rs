@@ -9,7 +9,7 @@ use syn::{
 /// Parses a list of HTTP methods.
 /// Generates `Vec<::g_server::http::Method>`.
 #[derive(Debug)]
-pub(crate) enum ListMethod {
+pub(crate) enum ListMethodExpr {
     /// Literal form: `["GET", "POST"]`, `[Get, Post]`, etc.
     /// Stored as the `Method` constant names.
     Items(Vec<Ident>),
@@ -83,7 +83,7 @@ fn item(expr: &Expr) -> syn::Result<Ident> {
     Ok(Ident::new(method(expr)?, peel(expr).span()))
 }
 
-impl ListMethod {
+impl ListMethodExpr {
     fn parse(input: ParseStream<'_>) -> syn::Result<Self> {
         let expr: Expr = input.parse()?;
 
@@ -135,13 +135,13 @@ impl ListMethod {
     }
 }
 
-impl Parse for ListMethod {
+impl Parse for ListMethodExpr {
     fn parse(input: ParseStream<'_>) -> syn::Result<Self> {
         Self::parse(input)
     }
 }
 
-impl ToTokens for ListMethod {
+impl ToTokens for ListMethodExpr {
     fn to_tokens(&self, tokens: &mut TokenStream) {
         tokens.extend(self.to_tokens());
     }

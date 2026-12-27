@@ -1,4 +1,4 @@
-use super::list_string::ListString;
+use super::list_string_expr::ListStringExpr;
 use quote::{ToTokens, quote};
 use syn::parse2;
 
@@ -18,19 +18,19 @@ fn get_names() -> Vec<String> {
     vec!["Alice".into(), "Bob".into()]
 }
 
-fn parse(input: proc_macro2::TokenStream) -> syn::Result<ListString> {
+fn parse(input: proc_macro2::TokenStream) -> syn::Result<ListStringExpr> {
     parse2(input)
 }
 
 fn assert_items(input: proc_macro2::TokenStream, expected: usize) {
     match parse(input).unwrap() {
-        ListString::Items(items) => assert_eq!(items.len(), expected),
-        ListString::Expr(_) => panic!("expected Items"),
+        ListStringExpr::Items(items) => assert_eq!(items.len(), expected),
+        ListStringExpr::Expr(_) => panic!("expected Items"),
     }
 }
 
 fn assert_expr(input: proc_macro2::TokenStream) {
-    assert!(matches!(parse(input).unwrap(), ListString::Expr(_)));
+    assert!(matches!(parse(input).unwrap(), ListStringExpr::Expr(_)));
 }
 
 #[test]
@@ -180,7 +180,7 @@ fn generated_code_compiles_for_supported_types() {
     };
 
     let cases: Vec<Vec<String>> = vec![
-        ListString::Items(vec![syn::parse_quote!("Alice"), syn::parse_quote!("Bob")])
+        ListStringExpr::Items(vec![syn::parse_quote!("Alice"), syn::parse_quote!("Bob")])
             .to_token_stream()
             .to_string()
             .parse()

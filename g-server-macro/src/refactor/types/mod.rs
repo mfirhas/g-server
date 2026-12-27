@@ -8,11 +8,11 @@ pub(crate) mod duration_expr;
 
 pub(crate) mod byte_size_expr;
 
-pub(crate) mod list_f64;
+pub(crate) mod list_f64_expr;
 
-pub(crate) mod list_string;
+pub(crate) mod list_string_expr;
 
-pub(crate) mod list_http_method;
+pub(crate) mod list_http_method_expr;
 
 #[cfg(test)]
 mod bool_expr_test;
@@ -30,10 +30,10 @@ mod duration_expr_test;
 mod byte_size_expr_test;
 
 #[cfg(test)]
-mod list_f64_test;
+mod list_f64_expr_test;
 
 #[cfg(test)]
-mod list_string_test;
+mod list_string_expr_test;
 
 #[cfg(test)]
-mod list_http_method_test;
+mod list_http_method_expr_test;

@@ -1,15 +1,15 @@
 use quote::{ToTokens, quote};
 use syn::{
-    Expr, ExprLit, ExprUnary, Lit, LitStr, UnOp,
+    Expr, ExprLit, ExprUnary, Lit, LitFloat, UnOp,
     parse::{Parse, ParseStream},
 };
 
-/// Parses list of strings.
-pub(crate) enum ListString {
-    /// Literal form: `["a", "b", "c"]` or `&["a", "b", "c"]`
-    /// Expr can be a string literal, path, field, function call, method call, or reference.
+/// Parses list of f64
+pub(crate) enum ListF64Expr {
+    /// Literal form: `[a, b, c]` or `&[a, b, c]`
+    /// Expr can be literal f64, or from path, field, function call, method call, or reference
     Items(Vec<Expr>),
-    /// Path, field, function call, method call, or a reference to an iterable of strings.
+    /// path, field, function call, method call, or a reference to iterable of f64 list.
     Expr(Expr),
 }
 
@@ -29,19 +29,30 @@ fn is_value(expr: &Expr) -> bool {
     )
 }
 
-/// Validates one element.
+/// Validates one element. Integer literals become `f64` literals.
 fn item(expr: &Expr) -> syn::Result<Expr> {
-    let expr = peel(expr).clone();
+    let mut expr = peel(expr).clone();
 
-    match &expr {
+    match &mut expr {
         Expr::Lit(ExprLit {
-            lit: Lit::Str(_), ..
+            lit: Lit::Float(_), ..
         }) => {}
+        Expr::Lit(ExprLit { lit, .. }) if matches!(lit, Lit::Int(_)) => {
+            if let Lit::Int(n) = lit {
+                let value: f64 = n.base10_parse()?;
+                *lit = Lit::Float(LitFloat::new(&format!("{value:?}_f64"), n.span()));
+            }
+        }
+        Expr::Unary(ExprUnary {
+            op: UnOp::Neg(_),
+            expr: inner,
+            ..
+        }) => **inner = item(inner)?,
         e if is_value(e) => {}
         _ => {
             return Err(syn::Error::new_spanned(
                 &expr,
-                "expected a string literal, path, field, function call, method call, or reference",
+                "expected a number, path, field, function call, method call, or reference",
             ));
         }
     }
@@ -49,18 +60,16 @@ fn item(expr: &Expr) -> syn::Result<Expr> {
     Ok(expr)
 }
 
-/// A string literal.
+/// A float literal, optionally negated.
 fn is_literal(expr: &Expr) -> bool {
-    matches!(
-        peel(expr),
-        Expr::Lit(ExprLit {
-            lit: Lit::Str(_),
-            ..
-        })
-    )
+    match expr {
+        Expr::Lit(_) => true,
+        Expr::Unary(u) => is_literal(&u.expr),
+        _ => false,
+    }
 }
 
-impl ListString {
+impl ListF64Expr {
     fn parse(input: ParseStream<'_>) -> syn::Result<Self> {
         let expr: Expr = input.parse()?;
 
@@ -86,40 +95,29 @@ impl ListString {
                     if is_literal(item) {
                         quote!(#item)
                     } else {
-                        // Accepts String, &String, str, and &str.
-                        quote!(
-                            ::std::string::String::from(
-                                ::core::borrow::Borrow::<str>::borrow(&(#item))
-                            )
-                        )
+                        // Accepts f64 and &f64.
+                        quote!(*::core::borrow::Borrow::<f64>::borrow(&(#item)))
                     }
                 });
-
-                quote!(::std::vec::Vec::<::std::string::String>::from([
-                    #(#items),*
-                ]))
+                quote!(::std::vec::Vec::<f64>::from([#(#items),*]))
             }
-            // Accepts any IntoIterator of String or &String.
+            // Accepts any `IntoIterator` of f64 or &f64.
             Self::Expr(expr) => quote! {
                 ::core::iter::IntoIterator::into_iter(#expr)
-                    .map(|__v| {
-                        ::std::string::String::from(
-                            ::core::borrow::Borrow::<str>::borrow(&__v)
-                        )
-                    })
-                    .collect::<::std::vec::Vec<::std::string::String>>()
+                    .map(|__v| *::core::borrow::Borrow::<f64>::borrow(&__v))
+                    .collect::<::std::vec::Vec<f64>>()
             },
         }
     }
 }
 
-impl Parse for ListString {
-    fn parse(input: ParseStream<'_>) -> syn::Result<Self> {
+impl Parse for ListF64Expr {
+    fn parse(input: ParseStream) -> syn::Result<Self> {
         Self::parse(input)
     }
 }
 
-impl ToTokens for ListString {
+impl ToTokens for ListF64Expr {
     fn to_tokens(&self, tokens: &mut proc_macro2::TokenStream) {
         tokens.extend(self.to_tokens());
     }
