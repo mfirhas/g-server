@@ -12,6 +12,8 @@ pub(crate) mod list_f64;
 
 pub(crate) mod list_string;
 
+pub(crate) mod list_http_method;
+
 #[cfg(test)]
 mod bool_expr_test;
 
@@ -32,3 +34,6 @@ mod list_f64_test;
 
 #[cfg(test)]
 mod list_string_test;
+
+#[cfg(test)]
+mod list_http_method_test;
