@@ -21,3 +21,7 @@ mod custom_error_with_msg_test;
 mod request_id;
 #[cfg(test)]
 mod request_id_test;
+
+mod cors;
+#[cfg(test)]
+mod cors_test;
