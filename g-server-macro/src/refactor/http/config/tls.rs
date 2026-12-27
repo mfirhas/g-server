@@ -1,7 +1,9 @@
 use quote::{ToTokens, quote};
 use syn::parse::{Parse, ParseStream};
 
-use super::super::super::types::{list_string::ListString, str_expr::StrExpr, uint_expr::UIntExpr};
+use super::super::super::types::{
+    list_string_expr::ListStringExpr, str_expr::StrExpr, uint_expr::UIntExpr,
+};
 use super::super::super::utils::consume_comma;
 
 /// Parses (after `tls:`):
@@ -25,7 +27,7 @@ pub(crate) struct Tls {
     /// http port as source of redirection to https
     pub redirect_from_port: Option<UIntExpr>,
     /// list of client ca's certs for mTLS
-    pub client_cas: Option<ListString>,
+    pub client_cas: Option<ListStringExpr>,
 }
 
 impl Tls {
