@@ -25,3 +25,7 @@ mod request_id_test;
 mod cors;
 #[cfg(test)]
 mod cors_test;
+
+mod rate_limit;
+#[cfg(test)]
+mod rate_limit_test;
