@@ -78,16 +78,41 @@ impl GlobalConfig {
     }
 
     fn to_tokens(&self) -> proc_macro2::TokenStream {
-        let graceful_shutdown = self.graceful_shutdown.to_token_stream();
-        let logging = self.logging.to_token_stream();
-        let tracing = self.tracing.to_token_stream();
-        let metrics = self.metrics.to_token_stream();
+        let graceful_shutdown = self.graceful_shutdown.as_ref().map(|value| {
+            quote::quote! {
+                config.graceful_shutdown = Some(#value);
+            }
+        });
+
+        let logging = self.logging.as_ref().map(|value| {
+            quote::quote! {
+                config.logging = Some(#value);
+            }
+        });
+
+        let tracing = self.tracing.as_ref().map(|value| {
+            quote::quote! {
+                config.tracing = Some(#value);
+            }
+        });
+
+        let metrics = self.metrics.as_ref().map(|value| {
+            quote::quote! {
+                config.metrics = Some(#value);
+            }
+        });
 
         quote::quote! {
-            #graceful_shutdown
-            #logging
-            #tracing
-            #metrics
+            {
+                let mut config = ::g_server::__gen::global_config::GlobalConfig::default();
+
+                #graceful_shutdown
+                #logging
+                #tracing
+                #metrics
+
+                config
+            }
         }
     }
 }

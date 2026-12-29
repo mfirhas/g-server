@@ -4,6 +4,7 @@ use super::global_config::logging::Logging;
 use super::global_config::metrics::Metrics;
 use super::global_config::tracing::Tracing;
 use quote::{ToTokens, quote};
+use syn::Expr;
 
 // ---------------------------------------------------------------- parse
 
@@ -190,29 +191,81 @@ fn global_propagates_nested_errors() {
 // ------------------------------------------------------------ to_tokens
 
 #[test]
-fn global_empty_block_emits_nothing() {
+fn global_empty_block_emits_default_with_no_assignments() {
     let c: GlobalConfig = syn::parse_str("{}").unwrap();
 
-    assert!(c.to_token_stream().is_empty());
+    assert_eq!(
+        c.to_token_stream().to_string(),
+        quote!({
+            let mut config = ::g_server::__gen::global_config::GlobalConfig::default();
+            config
+        })
+        .to_string()
+    );
 }
 
 #[test]
-fn global_single_field_emits_exactly_the_inner_tokens() {
+fn global_graceful_shutdown_is_assigned_in_some() {
     let c: GlobalConfig = syn::parse_str("{ graceful_shutdown: { enable: true } }").unwrap();
-    let inner: GracefulShutdown = syn::parse_str("{ enable: true }").unwrap();
-    assert_eq!(quote!(#c).to_string(), quote!(#inner).to_string());
+    let v: GracefulShutdown = syn::parse_str("{ enable: true }").unwrap();
 
+    assert_eq!(
+        c.to_token_stream().to_string(),
+        quote!({
+            let mut config = ::g_server::__gen::global_config::GlobalConfig::default();
+            config.graceful_shutdown = Some(#v);
+            config
+        })
+        .to_string()
+    );
+}
+
+#[test]
+fn global_logging_is_assigned_in_some() {
     let c: GlobalConfig = syn::parse_str("{ logging: { enable: true } }").unwrap();
-    let inner: Logging = syn::parse_str("{ enable: true }").unwrap();
-    assert_eq!(quote!(#c).to_string(), quote!(#inner).to_string());
+    let v: Logging = syn::parse_str("{ enable: true }").unwrap();
 
+    assert_eq!(
+        c.to_token_stream().to_string(),
+        quote!({
+            let mut config = ::g_server::__gen::global_config::GlobalConfig::default();
+            config.logging = Some(#v);
+            config
+        })
+        .to_string()
+    );
+}
+
+#[test]
+fn global_tracing_is_assigned_in_some() {
     let c: GlobalConfig = syn::parse_str("{ tracing: { enable: true } }").unwrap();
-    let inner: Tracing = syn::parse_str("{ enable: true }").unwrap();
-    assert_eq!(quote!(#c).to_string(), quote!(#inner).to_string());
+    let v: Tracing = syn::parse_str("{ enable: true }").unwrap();
 
+    assert_eq!(
+        c.to_token_stream().to_string(),
+        quote!({
+            let mut config = ::g_server::__gen::global_config::GlobalConfig::default();
+            config.tracing = Some(#v);
+            config
+        })
+        .to_string()
+    );
+}
+
+#[test]
+fn global_metrics_is_assigned_in_some() {
     let c: GlobalConfig = syn::parse_str("{ metrics: { enable: true } }").unwrap();
-    let inner: Metrics = syn::parse_str("{ enable: true }").unwrap();
-    assert_eq!(quote!(#c).to_string(), quote!(#inner).to_string());
+    let v: Metrics = syn::parse_str("{ enable: true }").unwrap();
+
+    assert_eq!(
+        c.to_token_stream().to_string(),
+        quote!({
+            let mut config = ::g_server::__gen::global_config::GlobalConfig::default();
+            config.metrics = Some(#v);
+            config
+        })
+        .to_string()
+    );
 }
 
 #[test]
@@ -229,6 +282,27 @@ fn global_emits_in_declaration_order_regardless_of_input_order() {
 
     assert_eq!(
         c.to_token_stream().to_string(),
-        quote!(#graceful_shutdown #logging #tracing #metrics).to_string()
+        quote!({
+            let mut config = ::g_server::__gen::global_config::GlobalConfig::default();
+            config.graceful_shutdown = Some(#graceful_shutdown);
+            config.logging = Some(#logging);
+            config.tracing = Some(#tracing);
+            config.metrics = Some(#metrics);
+            config
+        })
+        .to_string()
     );
+}
+
+#[test]
+fn global_output_is_a_block_expression() {
+    for input in [
+        "{}",
+        "{ graceful_shutdown: {}, logging: {}, tracing: {}, metrics: {} }",
+    ] {
+        let c: GlobalConfig = syn::parse_str(input).unwrap();
+        let expr: Expr = syn::parse2(c.to_token_stream()).unwrap();
+
+        assert!(matches!(expr, Expr::Block(_)), "{input}");
+    }
 }
