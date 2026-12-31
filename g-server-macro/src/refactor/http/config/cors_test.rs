@@ -92,15 +92,26 @@ fn accepts_non_literal_values() {
         max_age: config::MAX_AGE,
     }))
     .unwrap();
+
     let out = cors.into_token_stream().to_string();
 
     for want in [
+        // Collection expressions
         quote!(into_iter(config.origins)),
         quote!(into_iter(methods())),
         quote!(into_iter(&HEADERS)),
         quote!(into_iter(config.exposed())),
+        // Boolean expression
         quote!(identity::<bool>(ALLOW)),
-        quote!(identity::<::core::time::Duration>(config::MAX_AGE)),
+        // Duration expression
+        quote!(let __g_server_duration_value = config::MAX_AGE),
+        quote!(::core::convert::AsRef::<str>::as_ref(
+            &__g_server_duration_value
+        )),
+        quote!(__g_server_duration_digits.parse::<u64>()),
+        quote!(::core::time::Duration::from_millis(__g_server_duration_n)),
+        quote!(::core::time::Duration::from_micros(__g_server_duration_n)),
+        quote!(::core::time::Duration::from_secs(__g_server_duration_n)),
     ] {
         assert!(
             out.contains(&want.to_string()),
