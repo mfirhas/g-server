@@ -80,7 +80,7 @@ pub(crate) static ALL_INHERIT_CONFIGS: &[&str] = &[
 
 /// Parses config.
 ///
-/// ```
+/// ```ignore
 /// gserver! {
 ///     ...
 ///     config: {
@@ -2301,7 +2301,7 @@ pub(crate) fn generate_route_config(entries: &[ConfigEntry]) -> TokenStream2 {
 
 /// Represents config entry.
 ///
-/// ```
+/// ```ignore
 /// gserver! {
 ///     ...
 ///     config: {

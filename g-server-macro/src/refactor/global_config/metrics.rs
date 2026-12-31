@@ -37,7 +37,7 @@ mod metrics_init_test;
 
 /// Metrics config. Commas are optional, and a repeated key overwrites the earlier one.
 ///
-/// ```ignored
+/// ```ignore
 /// metrics: {
 ///     enable: true,
 ///     system_metrics: ...,

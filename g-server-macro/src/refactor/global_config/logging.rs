@@ -44,7 +44,7 @@ pub(crate) fn set_field<T: Parse>(slot: &mut Option<T>, input: ParseStream<'_>) 
 ///
 /// *Note: commas are optional
 ///
-/// ```ignored
+/// ```ignore
 /// logging: {
 ///     enable: true,
 ///     level: info,
@@ -70,7 +70,7 @@ pub(crate) fn set_field<T: Parse>(slot: &mut Option<T>, input: ParseStream<'_>) 
 ///
 /// Parsed into:
 /// `::g_server::__gen::config::logging::Logging`
-/// ```rust,ignored
+/// ```rust,ignore
 /// pub struct Logging {
 ///     pub enable: bool,
 ///     /// Max log level.
