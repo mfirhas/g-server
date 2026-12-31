@@ -42,6 +42,10 @@ mod rate_limit_test;
 
 pub(crate) struct Config {
     /// Timeout in ms, default 5000 ms
+    /// Accepts:
+    /// - literal string, "20ms", "34s", "12"(default to ms)
+    /// - literal unquoted, 20ms, 34s, 12(default to ms)
+    /// - path, field, function call, method call, or reference containing string
     pub timeout: Option<DurationExpr>,
     /// Max concurrent requests
     pub concurrency_limit: Option<UIntExpr>,

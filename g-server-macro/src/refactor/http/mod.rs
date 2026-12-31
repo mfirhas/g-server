@@ -1,4 +1,6 @@
 pub(crate) mod config;
+#[cfg(test)]
+mod config_test;
 
 pub(crate) mod server;
 
