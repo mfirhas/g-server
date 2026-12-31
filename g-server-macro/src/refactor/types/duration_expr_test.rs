@@ -3,6 +3,134 @@ use quote::{ToTokens, quote};
 use std::time::Duration;
 use syn::Expr;
 
+fn assert_tokens_eq(actual: impl ToTokens, expected: impl ToTokens, message: &str) {
+    let actual = actual.to_token_stream().to_string();
+    let expected = expected.to_token_stream().to_string();
+
+    assert_eq!(actual, expected, "{message}");
+}
+
+fn runtime_expansion(expr: Expr) -> proc_macro2::TokenStream {
+    quote! {
+        {
+            let __g_server_duration_value = #expr;
+            let __g_server_duration_value =
+                ::core::convert::AsRef::<str>::as_ref(
+                    &__g_server_duration_value
+                ).trim();
+
+            if __g_server_duration_value.contains(|c: char| c.is_whitespace()) {
+                panic!("no spaces allowed inside a duration");
+            }
+
+            if __g_server_duration_value.starts_with('-') {
+                panic!("durations cannot be negative");
+            }
+
+            let __g_server_duration_split = __g_server_duration_value
+                .find(|c: char| !c.is_ascii_digit())
+                .unwrap_or(__g_server_duration_value.len());
+
+            let (__g_server_duration_digits, __g_server_duration_unit) =
+                __g_server_duration_value.split_at(
+                    __g_server_duration_split
+                );
+
+            if __g_server_duration_digits.is_empty() {
+                panic!("expected a duration number like \"1500ms\"");
+            }
+
+            let __g_server_duration_n =
+                match __g_server_duration_digits.parse::<u64>() {
+                    Ok(n) => n,
+                    Err(_) => panic!("duration number is too large"),
+                };
+
+            match __g_server_duration_unit {
+                "" | "ms" => {
+                    ::core::time::Duration::from_millis(
+                        __g_server_duration_n
+                    )
+                }
+
+                "us" => {
+                    ::core::time::Duration::from_micros(
+                        __g_server_duration_n
+                    )
+                }
+
+                "s" => {
+                    ::core::time::Duration::from_secs(
+                        __g_server_duration_n
+                    )
+                }
+
+                "m" => {
+                    let __g_server_duration_secs =
+                        match __g_server_duration_n.checked_mul(60) {
+                            Some(n) => n,
+                            None => panic!("duration is too large"),
+                        };
+
+                    ::core::time::Duration::from_secs(
+                        __g_server_duration_secs
+                    )
+                }
+
+                "h" => {
+                    let __g_server_duration_secs =
+                        match __g_server_duration_n.checked_mul(3600) {
+                            Some(n) => n,
+                            None => panic!("duration is too large"),
+                        };
+
+                    ::core::time::Duration::from_secs(
+                        __g_server_duration_secs
+                    )
+                }
+
+                other if other.starts_with('.') => {
+                    panic!(
+                        "fractional durations are not supported, use a smaller unit"
+                    );
+                }
+
+                other => {
+                    panic!(
+                        "unknown duration unit `{}`, expected one of: us, ms, s, m, h",
+                        other
+                    );
+                }
+            }
+        }
+    }
+}
+
+fn assert_runtime_expansion(input: proc_macro2::TokenStream) {
+    let parsed = syn::parse2::<DurationExpr>(input.clone())
+        .unwrap_or_else(|e| panic!("`{input}` should parse, got: {e}"));
+
+    let original: Expr = syn::parse2(input.clone()).unwrap();
+
+    assert_eq!(
+        parsed.duration(),
+        None,
+        "`{input}` is not known at compile time"
+    );
+
+    assert_tokens_eq(
+        parsed.as_expr(),
+        &original,
+        &format!("`{input}` should preserve the original expression"),
+    );
+
+    assert_tokens_eq(
+        parsed.to_token_stream(),
+        runtime_expansion(original),
+        &format!("wrong runtime expansion for `{input}`"),
+    );
+}
+
 #[test]
 fn accepts_strings() {
     let cases = [
@@ -43,10 +171,20 @@ fn accepts_strings() {
     for (input, want) in cases {
         let parsed = syn::parse2::<DurationExpr>(input.clone())
             .unwrap_or_else(|e| panic!("`{input}` should parse, got: {e}"));
+
         assert_eq!(
             parsed.duration(),
             Some(want),
             "wrong duration for `{input}`"
+        );
+
+        let secs = want.as_secs();
+        let nanos = want.subsec_nanos();
+
+        assert_tokens_eq(
+            parsed.to_token_stream(),
+            quote!(::core::time::Duration::new(#secs, #nanos)),
+            &format!("wrong expansion for `{input}`"),
         );
     }
 }
@@ -73,10 +211,20 @@ fn accepts_literals() {
     for (input, want) in cases {
         let parsed = syn::parse2::<DurationExpr>(input.clone())
             .unwrap_or_else(|e| panic!("`{input}` should parse, got: {e}"));
+
         assert_eq!(
             parsed.duration(),
             Some(want),
             "wrong duration for `{input}`"
+        );
+
+        let secs = want.as_secs();
+        let nanos = want.subsec_nanos();
+
+        assert_tokens_eq(
+            parsed.to_token_stream(),
+            quote!(::core::time::Duration::new(#secs, #nanos)),
+            &format!("wrong expansion for `{input}`"),
         );
     }
 }
@@ -93,18 +241,28 @@ fn accepts_parenthesized_literals() {
     for (input, want) in cases {
         let parsed = syn::parse2::<DurationExpr>(input.clone())
             .unwrap_or_else(|e| panic!("`{input}` should parse, got: {e}"));
+
         assert_eq!(
             parsed.duration(),
             Some(want),
             "wrong duration for `{input}`"
         );
+
+        let secs = want.as_secs();
+        let nanos = want.subsec_nanos();
+
+        assert_tokens_eq(
+            parsed.to_token_stream(),
+            quote!(::core::time::Duration::new(#secs, #nanos)),
+            &format!("wrong expansion for `{input}`"),
+        );
     }
 }
 
 #[test]
-fn runtime_values_are_checked_as_duration() {
+fn accepts_paths() {
     let inputs = [
-        // paths: variables, consts, statics
+        // variables, consts, statics
         quote!(timeout),
         quote!(TIMEOUT),
         quote!(config::TIMEOUT),
@@ -112,42 +270,60 @@ fn runtime_values_are_checked_as_duration() {
         quote!(::my_crate::TIMEOUT),
         quote!(Self::TIMEOUT),
         quote!(<T as Trait>::TIMEOUT),
-        // field access
+    ];
+
+    for input in inputs {
+        assert_runtime_expansion(input);
+    }
+}
+
+#[test]
+fn accepts_field_access() {
+    let inputs = [
         quote!(obj.timeout),
         quote!(self.timeout),
         quote!(CONFIG.inner.timeout),
         quote!(tuple.0),
-        // method calls
+        quote!(config.get().timeout),
+    ];
+
+    for input in inputs {
+        assert_runtime_expansion(input);
+    }
+}
+
+#[test]
+fn accepts_method_calls() {
+    let inputs = [
         quote!(obj.timeout()),
         quote!(a.b().c()),
         quote!(obj.get(1)),
         quote!(x.unwrap_or_default()),
-        quote!(obj.get().timeout),
-        // function calls
+        quote!(obj.get_timeout()),
+        quote!(config.get_timeout()),
+    ];
+
+    for input in inputs {
+        assert_runtime_expansion(input);
+    }
+}
+
+#[test]
+fn accepts_function_calls() {
+    let inputs = [
         quote!(get_timeout()),
         quote!(config::timeout()),
-        quote!(Duration::from_secs(1)),
         quote!(f(a, b)),
         quote!(<T as Trait>::timeout()),
     ];
 
     for input in inputs {
-        let parsed = syn::parse2::<DurationExpr>(input.clone())
-            .unwrap_or_else(|e| panic!("`{input}` should parse, got: {e}"));
-        let want: Expr = syn::parse_quote!(
-            ::core::convert::identity::<::core::time::Duration>(#input)
-        );
-        assert_eq!(
-            parsed.duration(),
-            None,
-            "`{input}` is not known at compile time"
-        );
-        assert_eq!(parsed.as_expr(), &want, "wrong expansion for `{input}`");
+        assert_runtime_expansion(input);
     }
 }
 
 #[test]
-fn references_are_cloned() {
+fn accepts_references() {
     let inputs = [
         quote!(&timeout),
         quote!(&mut timeout),
@@ -156,51 +332,63 @@ fn references_are_cloned() {
         quote!(&config::TIMEOUT),
         quote!(&obj.timeout()),
         quote!(&get_timeout()),
-        // the macro accepts any reference, rustc rejects the type
         quote!(&"1s"),
+    ];
+
+    for input in inputs {
+        assert_runtime_expansion(input);
+    }
+}
+
+#[test]
+fn parentheses_are_preserved() {
+    let inputs = [
+        quote!((timeout)),
+        quote!((obj.timeout)),
+        quote!((obj.timeout())),
+        quote!((get_timeout())),
+        quote!((&timeout)),
+        quote!(("1s")),
+        quote!((1500ms)),
     ];
 
     for input in inputs {
         let parsed = syn::parse2::<DurationExpr>(input.clone())
             .unwrap_or_else(|e| panic!("`{input}` should parse, got: {e}"));
-        let want: Expr = syn::parse_quote!(
-            <::core::time::Duration as ::core::clone::Clone>::clone(#input)
+
+        let original: Expr = syn::parse2(input.clone()).unwrap();
+
+        assert_tokens_eq(
+            parsed.as_expr(),
+            &original,
+            &format!("`{input}` should preserve its original expression"),
         );
-        assert_eq!(
-            parsed.duration(),
-            None,
-            "`{input}` is not known at compile time"
-        );
-        assert_eq!(parsed.as_expr(), &want, "wrong expansion for `{input}`");
     }
 }
 
 #[test]
-fn parentheses_are_dropped() {
-    let cases = [
-        (quote!((timeout)), quote!(timeout)),
-        (quote!((timeout)), quote!(timeout)),
-        (quote!((obj.timeout)), quote!(obj.timeout)),
-        (quote!((obj.timeout())), quote!(obj.timeout())),
-        (quote!((get_timeout())), quote!(get_timeout())),
+fn to_expr_preserves_original_expression() {
+    let inputs = [
+        quote!(1500ms),
+        quote!("1s"),
+        quote!(timeout),
+        quote!(config.timeout),
+        quote!(get_timeout()),
+        quote!(config.get_timeout()),
+        quote!(&timeout),
+        quote!((timeout)),
     ];
 
-    for (input, inner) in cases {
+    for input in inputs {
         let parsed = syn::parse2::<DurationExpr>(input.clone()).unwrap();
-        let want: Expr = syn::parse_quote!(
-            ::core::convert::identity::<::core::time::Duration>(#inner)
-        );
-        assert_eq!(parsed.as_expr(), &want, "wrong expansion for `{input}`");
-    }
-}
+        let original: Expr = syn::parse2(input.clone()).unwrap();
 
-#[test]
-fn parenthesized_references_are_cloned() {
-    let parsed = syn::parse2::<DurationExpr>(quote!((&timeout))).unwrap();
-    let want: Expr = syn::parse_quote!(<::core::time::Duration as ::core::clone::Clone>::clone(
-        &timeout
-    ));
-    assert_eq!(parsed.as_expr(), &want);
+        assert_tokens_eq(
+            parsed.to_expr(),
+            &original,
+            &format!("wrong original expression for `{input}`"),
+        );
+    }
 }
 
 #[test]
@@ -216,8 +404,29 @@ fn expands_to_duration_new() {
 
     for (input, secs, nanos) in cases {
         let parsed = syn::parse2::<DurationExpr>(input.clone()).unwrap();
-        let want: Expr = syn::parse_quote!(::core::time::Duration::new(#secs, #nanos));
-        assert_eq!(parsed.as_expr(), &want, "wrong expansion for `{input}`");
+
+        assert_tokens_eq(
+            parsed.to_token_stream(),
+            quote!(::core::time::Duration::new(#secs, #nanos)),
+            &format!("wrong expansion for `{input}`"),
+        );
+    }
+}
+
+#[test]
+fn expands_non_literals_at_runtime() {
+    let inputs = [
+        quote!(timeout),
+        quote!(config::TIMEOUT),
+        quote!(config.timeout),
+        quote!(get_timeout()),
+        quote!(config.get_timeout()),
+        quote!(&config.timeout),
+        quote!(&get_timeout()),
+    ];
+
+    for input in inputs {
+        assert_runtime_expansion(input);
     }
 }
 
@@ -267,6 +476,7 @@ fn rejects_with_specific_message() {
         let err = syn::parse2::<DurationExpr>(input.clone())
             .err()
             .unwrap_or_else(|| panic!("`{input}` should be rejected"));
+
         assert!(
             err.to_string().contains(want),
             "`{input}`: expected error containing `{want}`, got `{err}`"
@@ -312,6 +522,7 @@ fn rejects_non_duration_tokens_with_shape_error() {
         let err = syn::parse2::<DurationExpr>(input.clone())
             .err()
             .unwrap_or_else(|| panic!("`{input}` should be rejected"));
+
         assert_eq!(
             err.to_string(),
             ERR_PARSE_DURATION_EXPR,
@@ -334,6 +545,7 @@ fn rejects_trailing_tokens() {
         let err = syn::parse2::<DurationExpr>(input.clone())
             .err()
             .unwrap_or_else(|| panic!("`{input}` should be rejected"));
+
         assert_ne!(err.to_string(), ERR_PARSE_DURATION_EXPR, "`{input}`");
     }
 }
@@ -341,26 +553,66 @@ fn rejects_trailing_tokens() {
 #[test]
 fn rejection_converts_to_compile_error() {
     let err = syn::parse2::<DurationExpr>(quote!(1x)).err().unwrap();
+
     let tokens = err.to_compile_error().to_string();
+
     assert!(tokens.contains("compile_error"));
     assert!(tokens.contains("unknown duration unit"));
 }
 
 #[test]
-fn to_expr_and_to_tokens_match_as_expr() {
-    let parsed = syn::parse2::<DurationExpr>(quote!(1500ms)).unwrap();
-    let borrowed = parsed.as_expr().clone();
-    let reparsed: Expr = syn::parse2(parsed.to_token_stream()).unwrap();
-    assert_eq!(reparsed, borrowed);
-    assert_eq!(parsed.to_expr(), borrowed);
+fn to_expr_and_to_tokens_are_distinct() {
+    let parsed = syn::parse2::<DurationExpr>(quote!(2s)).unwrap();
+
+    let original = parsed.as_expr().clone();
+    let generated = parsed.to_token_stream();
+
+    let original_expr: Expr = syn::parse_quote!(2s);
+    let generated_expr: Expr = syn::parse_quote! {
+        ::core::time::Duration::new(2u64, 0u32)
+    };
+
+    assert_tokens_eq(&original, &original_expr, "wrong original expression");
+
+    assert_tokens_eq(&generated, &generated_expr, "wrong generated expression");
+
+    assert_tokens_eq(
+        parsed.to_expr(),
+        &original_expr,
+        "to_expr should return the original expression",
+    );
 }
 
 #[test]
 fn interpolates_in_quote() {
     let parsed = syn::parse2::<DurationExpr>(quote!(2s)).unwrap();
-    let out: Expr = syn::parse_quote! { ::my_crate::sleep(#parsed) };
-    let want: Expr = syn::parse_quote! {
-        ::my_crate::sleep(::core::time::Duration::new(2u64, 0u32))
+
+    let out: Expr = syn::parse_quote! {
+        ::my_crate::sleep(#parsed)
     };
-    assert_eq!(out, want);
+
+    let want: Expr = syn::parse_quote! {
+        ::my_crate::sleep(
+            ::core::time::Duration::new(2u64, 0u32)
+        )
+    };
+
+    assert_tokens_eq(out, want, "wrong interpolated literal expression");
+}
+
+#[test]
+fn interpolates_non_literals_in_quote() {
+    let parsed = syn::parse2::<DurationExpr>(quote!(config.get_timeout())).unwrap();
+
+    let out: Expr = syn::parse_quote! {
+        ::my_crate::sleep(#parsed)
+    };
+
+    let expected = runtime_expansion(syn::parse_quote!(config.get_timeout()));
+
+    let want: Expr = syn::parse_quote! {
+        ::my_crate::sleep(#expected)
+    };
+
+    assert_tokens_eq(out, want, "wrong interpolated runtime expression");
 }
