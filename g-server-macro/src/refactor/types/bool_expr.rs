@@ -10,6 +10,11 @@ use syn::{
 pub(super) const ERR_PARSE_BOOL_EXPR: &str = "expected true, false, path, field access, \
      function call, method call, or reference returning bool";
 
+/// Represents boolean expression.
+///
+/// Parses:
+/// - Literal boolean: `true`, `false`
+/// - Non-literal: path, field, function call, method call, reference; all containing booleans.
 #[derive(Debug, Clone)]
 pub(crate) struct BoolExpr {
     expr: Expr,
@@ -25,10 +30,24 @@ impl BoolExpr {
         self.expr
     }
 
-    /// `Some(true)`/`Some(false)` if the input was a literal bool,
-    /// otherwise `None`.
-    pub(crate) fn as_lit(&self) -> Option<bool> {
+    pub(crate) fn get_lit(&self) -> Option<bool> {
         self.lit
+    }
+
+    fn parse(input: ParseStream<'_>) -> syn::Result<Self> {
+        let expr: Expr = input.parse()?;
+        Self::validate(&expr)?;
+        let expr = Self::strip_refs(expr);
+
+        // Literal bools are already guaranteed to be `bool`; no wrapping needed.
+        let lit = Self::extract_lit(&expr);
+
+        let span = expr.span();
+        let wrapped: Expr = parse_quote_spanned! {span =>
+            ::core::convert::identity::<bool>(#expr)
+        };
+
+        Ok(Self { expr: wrapped, lit })
     }
 
     fn validate(expr: &Expr) -> syn::Result<()> {
@@ -75,28 +94,25 @@ impl BoolExpr {
             _ => None,
         }
     }
+
+    fn to_tokens(&self) -> proc_macro2::TokenStream {
+        let span = self.expr.span();
+        let expr = &self.expr;
+
+        ::quote::quote_spanned! {span =>
+            #expr
+        }
+    }
 }
 
 impl Parse for BoolExpr {
     fn parse(input: ParseStream<'_>) -> syn::Result<Self> {
-        let expr: Expr = input.parse()?;
-        Self::validate(&expr)?;
-        let expr = Self::strip_refs(expr);
-
-        // Literal bools are already guaranteed to be `bool`; no wrapping needed.
-        let lit = Self::extract_lit(&expr);
-
-        let span = expr.span();
-        let wrapped: Expr = parse_quote_spanned! {span =>
-            ::core::convert::identity::<bool>(#expr)
-        };
-
-        Ok(Self { expr: wrapped, lit })
+        Self::parse(input)
     }
 }
 
 impl ToTokens for BoolExpr {
     fn to_tokens(&self, tokens: &mut proc_macro2::TokenStream) {
-        self.expr.to_tokens(tokens);
+        tokens.extend(self.to_tokens());
     }
 }
