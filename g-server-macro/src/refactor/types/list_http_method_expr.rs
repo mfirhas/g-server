@@ -6,7 +6,12 @@ use syn::{
     spanned::Spanned,
 };
 
-/// Parses a list of HTTP methods.
+/// Represents List of http methods.
+///
+/// Parses:
+/// - Literal array of literal http methods: quoted or unquoted and case-insensitive: `get`, `"GET"`, `gEt`, `"pOsT"`.
+/// - Non-literal: path, field, function call, method call, reference; all containing string methods(case-insensitive).
+///
 /// Generates `Vec<::g_server::http::Method>`.
 #[derive(Debug)]
 pub(crate) enum ListMethodExpr {
@@ -88,12 +93,17 @@ impl ListMethodExpr {
         let expr: Expr = input.parse()?;
 
         match peel(&expr) {
-            Expr::Array(array) => array
-                .elems
-                .iter()
-                .map(item)
-                .collect::<syn::Result<_>>()
-                .map(Self::Items),
+            Expr::Array(array) => {
+                // A set, keeping the order of first appearance.
+                let mut items = Vec::new();
+                for elem in &array.elems {
+                    let name = item(elem)?;
+                    if !items.contains(&name) {
+                        items.push(name);
+                    }
+                }
+                Ok(Self::Items(items))
+            }
 
             e if is_value(e) => Ok(Self::Expr(expr)),
 
@@ -118,19 +128,30 @@ impl ListMethodExpr {
                 }
             }
 
-            Self::Expr(expr) => quote_spanned! { expr.span()=>
-                ::core::iter::IntoIterator::into_iter(#expr)
-                    .map(|__v| {
-                        let __name = ::std::string::ToString::to_string(&__v)
-                            .to_ascii_uppercase();
+            Self::Expr(expr) => {
+                // Only `METHODS` are accepted, the same as for literals.
+                let arms = METHODS.iter().map(|name| {
+                    let ident = Ident::new(name, expr.span());
+                    quote!(#name => ::g_server::http::Method::#ident)
+                });
 
-                        ::g_server::http::Method::from_bytes(__name.as_bytes())
-                            .unwrap_or_else(|_| {
-                                ::core::panic!("invalid HTTP method `{}`", __name)
-                            })
-                    })
-                    .collect::<::std::vec::Vec<::g_server::http::Method>>()
-            },
+                quote_spanned! { expr.span()=>
+                    ::core::iter::IntoIterator::into_iter(#expr)
+                        .fold(::std::vec::Vec::<::g_server::http::Method>::new(), |mut __set, __v| {
+                            let __name = ::std::string::ToString::to_string(&__v)
+                                .to_ascii_uppercase();
+
+                            let __method = match __name.as_str() {
+                                #(#arms,)*
+                                _ => ::core::panic!("invalid HTTP method `{}`", __name),
+                            };
+                            if !__set.contains(&__method) {
+                                __set.push(__method);
+                            }
+                            __set
+                        })
+                }
+            }
         }
     }
 }

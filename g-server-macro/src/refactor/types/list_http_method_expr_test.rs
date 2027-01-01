@@ -1,4 +1,5 @@
 use super::list_http_method_expr::ListMethodExpr;
+use proc_macro2::TokenStream;
 use quote::{ToTokens, quote};
 use syn::parse2;
 
@@ -44,7 +45,7 @@ fn parse_all_supported_methods() {
 fn parse_empty_array() {
     let list: ListMethodExpr = parse2(quote!([])).unwrap();
 
-    assert!(matches!(list, ListMethodExpr::Items(items) if items.is_empty()));
+    assert!(matches!(list, ListMethodExpr::Items(items) if items.len() == 0));
 }
 
 #[test]
@@ -59,6 +60,23 @@ fn parse_nested_array_references() {
     let list: ListMethodExpr = parse2(quote!(&&&[Get, Post])).unwrap();
 
     assert!(matches!(list, ListMethodExpr::Items(items) if items.len() == 2));
+}
+
+#[test]
+fn removes_duplicates_and_keeps_first_order() {
+    for src in [
+        quote!([Post, Get, Post]),
+        quote!(["post", "GET", "POST", "get"]),
+        quote!([pOsT, "get", "Post", GET]),
+        quote!(&["POST", Get, post]),
+    ] {
+        let list: ListMethodExpr = parse2(src.clone()).unwrap();
+        let ListMethodExpr::Items(items) = list else {
+            panic!("input: {src}");
+        };
+        let got: Vec<String> = items.iter().map(ToString::to_string).collect();
+        assert_eq!(got, ["POST", "GET"], "input: {src}");
+    }
 }
 
 #[test]
@@ -141,6 +159,13 @@ fn reject_invalid_case_insensitive_method() {
             .to_string()
             .contains("unsupported HTTP method `invalid`")
     );
+}
+
+#[test]
+fn reject_qualified_path_element() {
+    let error = parse2::<ListMethodExpr>(quote!([Method::GET])).unwrap_err();
+
+    assert!(error.to_string().contains("expected an HTTP method"));
 }
 
 #[test]
@@ -231,25 +256,59 @@ fn generate_tokens_for_unquoted_methods() {
 }
 
 #[test]
+fn generate_tokens_for_duplicates() {
+    let list: ListMethodExpr = parse2(quote!([get, "GET", Post])).unwrap();
+
+    assert_eq!(
+        list.to_token_stream().to_string(),
+        quote! {
+            ::std::vec::Vec::<::g_server::http::Method>::from([
+                ::g_server::http::Method::GET,
+                ::g_server::http::Method::POST
+            ])
+        }
+        .to_string()
+    );
+}
+
+/// Expected output for a non-literal `source`.
+fn expected_expr(source: TokenStream) -> String {
+    quote! {
+        ::core::iter::IntoIterator::into_iter(#source).fold(
+            ::std::vec::Vec::<::g_server::http::Method>::new(),
+            |mut __set, __v| {
+                let __name = ::std::string::ToString::to_string(&__v).to_ascii_uppercase();
+
+                let __method = match __name.as_str() {
+                    "GET" => ::g_server::http::Method::GET,
+                    "POST" => ::g_server::http::Method::POST,
+                    "PUT" => ::g_server::http::Method::PUT,
+                    "PATCH" => ::g_server::http::Method::PATCH,
+                    "DELETE" => ::g_server::http::Method::DELETE,
+                    "OPTIONS" => ::g_server::http::Method::OPTIONS,
+                    "HEAD" => ::g_server::http::Method::HEAD,
+                    "TRACE" => ::g_server::http::Method::TRACE,
+                    "QUERY" => ::g_server::http::Method::QUERY,
+                    "CONNECT" => ::g_server::http::Method::CONNECT,
+                    _ => ::core::panic!("invalid HTTP method `{}`", __name),
+                };
+                if !__set.contains(&__method) {
+                    __set.push(__method);
+                }
+                __set
+            }
+        )
+    }
+    .to_string()
+}
+
+#[test]
 fn generate_tokens_for_expression() {
     let list: ListMethodExpr = parse2(quote!(methods)).unwrap();
 
     assert_eq!(
         list.to_token_stream().to_string(),
-        quote! {
-            ::core::iter::IntoIterator::into_iter(methods)
-                .map(|__v| {
-                    let __name = ::std::string::ToString::to_string(&__v)
-                        .to_ascii_uppercase();
-
-                    ::g_server::http::Method::from_bytes(__name.as_bytes())
-                        .unwrap_or_else(|_| {
-                            ::core::panic!("invalid HTTP method `{}`", __name)
-                        })
-                })
-                .collect::<::std::vec::Vec<::g_server::http::Method>>()
-        }
-        .to_string()
+        expected_expr(quote!(methods))
     );
 }
 
@@ -259,19 +318,24 @@ fn generate_tokens_for_function_call() {
 
     assert_eq!(
         list.to_token_stream().to_string(),
-        quote! {
-            ::core::iter::IntoIterator::into_iter(get_methods())
-                .map(|__v| {
-                    let __name = ::std::string::ToString::to_string(&__v)
-                        .to_ascii_uppercase();
-
-                    ::g_server::http::Method::from_bytes(__name.as_bytes())
-                        .unwrap_or_else(|_| {
-                            ::core::panic!("invalid HTTP method `{}`", __name)
-                        })
-                })
-                .collect::<::std::vec::Vec<::g_server::http::Method>>()
-        }
-        .to_string()
+        expected_expr(quote!(get_methods()))
     );
+}
+
+#[test]
+fn reject_invalid_expression() {
+    for src in [
+        quote!(),
+        quote!(+),
+        quote!(methods+),
+        quote!(,),
+        quote!(=> methods),
+        quote!(struct),
+    ] {
+        // The error must be the one from `syn`, returned by `input.parse()?`.
+        let want = parse2::<syn::Expr>(src.clone()).unwrap_err();
+        let error = parse2::<ListMethodExpr>(src.clone()).unwrap_err();
+
+        assert_eq!(error.to_string(), want.to_string(), "input: {src}");
+    }
 }
