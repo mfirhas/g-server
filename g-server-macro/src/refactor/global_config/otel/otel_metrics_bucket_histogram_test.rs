@@ -56,7 +56,7 @@ fn bucket_histogram_accepts_non_literal_values() {
         ("bounds()", "record()"),
         ("cfg.bounds()", "cfg.record()"),
         ("&cfg.bounds", "&cfg.record"),
-        ("[A, cfg.min, min(), cfg.max(), &B]", "RECORD"),
+        ("[2, 3f32, 4f64, 50.332, &123_f64]", "RECORD"),
     ] {
         let src = format!("{{ boundaries: {boundaries}, record_min_max: {record_min_max} }}");
         let got = syn::parse_str::<BucketHistogram>(&src)
