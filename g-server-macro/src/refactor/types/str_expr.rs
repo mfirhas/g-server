@@ -9,7 +9,11 @@ use syn::{
 
 pub(super) const ERR_PARSE_STR_EXPR: &str = "expected a string literal, path, field access, function or method call returning value convertible to String(Display)";
 
-/// Supports literal and non-literal strings(constants, statics, fields, function or method calls)
+/// Represents string expression.
+///
+/// Parses:
+/// - Literal string: `"the string"`.
+/// - Non-literal: path, field, function call, method call, reference; containing thing convertible to string/Display.
 pub(crate) struct StrExpr {
     expr: Expr,
     lit: Option<String>,
@@ -24,8 +28,7 @@ impl StrExpr {
         self.expr
     }
 
-    /// `Some("...")` if the input was a bare string literal, otherwise `None`.
-    pub(crate) fn as_lit(&self) -> Option<&str> {
+    pub(crate) fn get_lit(&self) -> Option<&str> {
         self.lit.as_deref()
     }
 
@@ -69,10 +72,7 @@ impl StrExpr {
             // obj.field_str, self.a.b
             Expr::Field(_) => Ok(()),
             // func(), module::func(), Type::assoc()
-            Expr::Call(c) => match &*c.func {
-                Expr::Path(_) => Ok(()),
-                other => Err(syn::Error::new_spanned(other, ERR_PARSE_STR_EXPR)),
-            },
+            Expr::Call(_) => Ok(()),
             // obj.return_str(), a.b().c()
             Expr::MethodCall(_) => Ok(()),
             // &x, &obj.field — check what's inside the reference
@@ -82,16 +82,25 @@ impl StrExpr {
             other => Err(syn::Error::new_spanned(other, ERR_PARSE_STR_EXPR)),
         }
     }
+
+    fn to_tokens(&self) -> proc_macro2::TokenStream {
+        let span = self.expr.span();
+        let expr = &self.expr;
+
+        ::quote::quote_spanned! {span =>
+            #expr
+        }
+    }
 }
 
 impl Parse for StrExpr {
     fn parse(input: ParseStream<'_>) -> syn::Result<Self> {
-        StrExpr::parse(input)
+        Self::parse(input)
     }
 }
 
 impl ToTokens for StrExpr {
     fn to_tokens(&self, tokens: &mut proc_macro2::TokenStream) {
-        self.expr.to_tokens(tokens);
+        tokens.extend(self.to_tokens());
     }
 }

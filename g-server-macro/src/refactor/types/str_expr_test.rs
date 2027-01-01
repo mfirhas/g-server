@@ -175,7 +175,7 @@ fn parse_str_entry_point() {
 #[test]
 fn parses_string_literal() {
     let se: StrExpr = syn::parse2(quote!("hello")).unwrap();
-    assert_eq!(se.as_lit(), Some("hello"));
+    assert_eq!(se.get_lit(), Some("hello"));
     assert_eq!(
         quote!(#se).to_string(),
         ":: std :: string :: ToString :: to_string (& (\"hello\"))"
@@ -185,19 +185,19 @@ fn parses_string_literal() {
 #[test]
 fn parses_empty_string_literal() {
     let se: StrExpr = syn::parse2(quote!("")).unwrap();
-    assert_eq!(se.as_lit(), Some(""));
+    assert_eq!(se.get_lit(), Some(""));
 }
 
 #[test]
 fn parses_raw_string_literal() {
     let se: StrExpr = syn::parse2(quote!(r#"hello "world""#)).unwrap();
-    assert_eq!(se.as_lit(), Some("hello \"world\""));
+    assert_eq!(se.get_lit(), Some("hello \"world\""));
 }
 
 #[test]
 fn parses_path() {
     let se: StrExpr = syn::parse2(quote!(NAME)).unwrap();
-    assert_eq!(se.as_lit(), None);
+    assert_eq!(se.get_lit(), None);
     assert_eq!(
         quote!(#se).to_string(),
         ":: std :: string :: ToString :: to_string (& (NAME))"
@@ -207,7 +207,7 @@ fn parses_path() {
 #[test]
 fn parses_qualified_path() {
     let se: StrExpr = syn::parse2(quote!(config::NAME)).unwrap();
-    assert_eq!(se.as_lit(), None);
+    assert_eq!(se.get_lit(), None);
     assert_eq!(
         quote!(#se).to_string(),
         ":: std :: string :: ToString :: to_string (& (config :: NAME))"
@@ -217,7 +217,7 @@ fn parses_qualified_path() {
 #[test]
 fn parses_field_access() {
     let se: StrExpr = syn::parse2(quote!(obj.field_str)).unwrap();
-    assert_eq!(se.as_lit(), None);
+    assert_eq!(se.get_lit(), None);
     assert_eq!(
         quote!(#se).to_string(),
         ":: std :: string :: ToString :: to_string (& (obj . field_str))"
@@ -227,7 +227,7 @@ fn parses_field_access() {
 #[test]
 fn parses_method_call() {
     let se: StrExpr = syn::parse2(quote!(obj.return_str())).unwrap();
-    assert_eq!(se.as_lit(), None);
+    assert_eq!(se.get_lit(), None);
     assert_eq!(
         quote!(#se).to_string(),
         ":: std :: string :: ToString :: to_string (& (obj . return_str ()))"
@@ -237,7 +237,7 @@ fn parses_method_call() {
 #[test]
 fn parses_reference_to_literal_is_not_lit() {
     let se: StrExpr = syn::parse2(quote!(&"hello")).unwrap();
-    assert_eq!(se.as_lit(), None);
+    assert_eq!(se.get_lit(), None);
     assert_eq!(
         quote!(#se).to_string(),
         ":: std :: string :: ToString :: to_string (& (& \"hello\"))"
@@ -247,7 +247,7 @@ fn parses_reference_to_literal_is_not_lit() {
 #[test]
 fn parses_paren_literal_is_not_lit() {
     let se: StrExpr = syn::parse2(quote!(("hello"))).unwrap();
-    assert_eq!(se.as_lit(), Some("hello"));
+    assert_eq!(se.get_lit(), Some("hello"));
     assert_eq!(
         quote!(#se).to_string(),
         ":: std :: string :: ToString :: to_string (& ((\"hello\")))"
