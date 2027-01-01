@@ -1,195 +1,216 @@
 use super::list_string_expr::ListStringExpr;
 use quote::{ToTokens, quote};
-use syn::parse2;
 
-const NAMES: &[&str] = &["Alice", "Bob"];
-
-struct Config {
-    names: Vec<String>,
-}
-
-impl Config {
-    fn names(&self) -> &[String] {
-        &self.names
+#[test]
+fn list_string_parses_array_as_items_from_str() {
+    for (src, len) in [
+        ("[]", 0),
+        ("&[]", 0),
+        ("[\"a\", \"b\", \"c\"]", 3),
+        ("&[\"a\"]", 1),
+        ("([r\"a\", (\"b\")])", 2),
+    ] {
+        let list = syn::parse_str::<ListStringExpr>(src).unwrap();
+        assert!(
+            matches!(list, ListStringExpr::Items(ref items) if items.len() == len),
+            "input: {src}"
+        );
     }
 }
 
-fn get_names() -> Vec<String> {
-    vec!["Alice".into(), "Bob".into()]
-}
-
-fn parse(input: proc_macro2::TokenStream) -> syn::Result<ListStringExpr> {
-    parse2(input)
-}
-
-fn assert_items(input: proc_macro2::TokenStream, expected: usize) {
-    match parse(input).unwrap() {
-        ListStringExpr::Items(items) => assert_eq!(items.len(), expected),
-        ListStringExpr::Expr(_) => panic!("expected Items"),
+#[test]
+fn list_string_parses_value_as_expr_from_str() {
+    for src in ["NAMES", "crate::NAMES", "c.v", "g()", "c.all()", "&c.v"] {
+        let list = syn::parse_str::<ListStringExpr>(src).unwrap();
+        assert!(matches!(list, ListStringExpr::Expr(_)), "input: {src}");
     }
 }
 
-fn assert_expr(input: proc_macro2::TokenStream) {
-    assert!(matches!(parse(input).unwrap(), ListStringExpr::Expr(_)));
+#[test]
+fn list_string_emits_items_from_str() {
+    let src = "&[\"a\", \"b\"]";
+    let got = syn::parse_str::<ListStringExpr>(src)
+        .unwrap()
+        .to_token_stream();
+    let want = quote!(::std::vec::Vec::<::std::string::String>::from([
+        ::std::string::String::from("a"),
+        ::std::string::String::from("b")
+    ]));
+    assert_eq!(got.to_string(), want.to_string());
 }
 
 #[test]
-fn parses_string_literals() {
-    assert_items(quote!(["Alice", "Bob", "Charlie"]), 3);
+fn list_string_emits_collect_for_expr_from_str() {
+    // `rustfmt` collapses literal double parentheses inside `quote!`.
+    let parenthesized = quote!((NAMES));
+    for (src, source) in [
+        ("c.v", quote!(::core::clone::Clone::clone(&(c.v)))),
+        (
+            "(NAMES)",
+            quote!(::core::clone::Clone::clone(&(#parenthesized))),
+        ),
+        ("&c.v", quote!(&c.v)),
+        ("g()", quote!(g())),
+    ] {
+        let got = syn::parse_str::<ListStringExpr>(src)
+            .unwrap()
+            .to_token_stream();
+        let want = quote! {
+            ::core::iter::IntoIterator::into_iter(#source)
+                .map(|__v| ::std::string::String::from(
+                    ::core::convert::AsRef::<str>::as_ref(&__v),
+                ))
+                .collect::<::std::vec::Vec<::std::string::String>>()
+        };
+        assert_eq!(got.to_string(), want.to_string(), "input: {src}");
+    }
 }
 
 #[test]
-fn parses_empty_array() {
-    assert_items(quote!([]), 0);
+fn list_string_rejects_unsupported_list_from_str() {
+    for src in ["\"a\"", "1", "a + b", "vec![\"a\"]", "(a, b)", "[\"a\"; 3]"] {
+        let err = syn::parse_str::<ListStringExpr>(src).err().unwrap();
+        assert!(
+            err.to_string().starts_with("expected an array,"),
+            "input: {src}, got: {err}"
+        );
+    }
 }
 
 #[test]
-fn parses_referenced_array() {
-    assert_items(quote!(&["Alice", "Bob"]), 2);
+fn list_string_rejects_unsupported_item_from_str() {
+    for src in [
+        "[A]",
+        "[c.x]",
+        "[f()]",
+        "[c.m()]",
+        "[1]",
+        "[true]",
+        "['a']",
+        "[b\"a\"]",
+        "[[\"a\"]]",
+        "[\"a\", B]",
+    ] {
+        let err = syn::parse_str::<ListStringExpr>(src).err().unwrap();
+        assert_eq!(err.to_string(), "expected a string literal", "input: {src}");
+    }
 }
 
 #[test]
-fn parses_repeated_references() {
-    assert_items(quote!(&&["Alice", "Bob"]), 2);
+fn list_string_parses_array_as_items_from_tokens() {
+    for (src, len) in [
+        (quote!([]), 0),
+        (quote!(&[]), 0),
+        (quote!(["a", "b", "c"]), 3),
+        (quote!(&["a"]), 1),
+        (quote!(([r"a", ("b")])), 2),
+    ] {
+        let list = syn::parse2::<ListStringExpr>(src.clone()).unwrap();
+        assert!(
+            matches!(list, ListStringExpr::Items(ref items) if items.len() == len),
+            "input: {src}"
+        );
+    }
 }
 
 #[test]
-fn parses_path() {
-    assert_expr(quote!(NAMES));
+fn list_string_parses_value_as_expr_from_tokens() {
+    for src in [
+        quote!(NAMES),
+        quote!(crate::NAMES),
+        quote!(c.v),
+        quote!(g()),
+        quote!(c.all()),
+        quote!(&c.v),
+    ] {
+        let list = syn::parse2::<ListStringExpr>(src.clone()).unwrap();
+        assert!(matches!(list, ListStringExpr::Expr(_)), "input: {src}");
+    }
 }
 
 #[test]
-fn parses_multi_path() {
-    assert_expr(quote!(this::NAMES));
+fn list_string_emits_items_from_tokens() {
+    let src = quote!(&["a", "b"]);
+    let got = syn::parse2::<ListStringExpr>(src.clone())
+        .unwrap()
+        .to_token_stream();
+    let want = quote!(::std::vec::Vec::<::std::string::String>::from([
+        ::std::string::String::from("a"),
+        ::std::string::String::from("b")
+    ]));
+    assert_eq!(got.to_string(), want.to_string());
 }
 
 #[test]
-fn parses_reference_to_path() {
-    assert_expr(quote!(&NAMES));
+fn list_string_emits_collect_for_expr_from_tokens() {
+    // `rustfmt` collapses literal double parentheses inside `quote!`.
+    let parenthesized = quote!((NAMES));
+    for (src, source) in [
+        (quote!(c.v), quote!(::core::clone::Clone::clone(&(c.v)))),
+        (
+            quote!((NAMES)),
+            quote!(::core::clone::Clone::clone(&(#parenthesized))),
+        ),
+        (quote!(&c.v), quote!(&c.v)),
+        (quote!(g()), quote!(g())),
+    ] {
+        let got = syn::parse2::<ListStringExpr>(src.clone())
+            .unwrap()
+            .to_token_stream();
+        let want = quote! {
+            ::core::iter::IntoIterator::into_iter(#source)
+                .map(|__v| ::std::string::String::from(
+                    ::core::convert::AsRef::<str>::as_ref(&__v),
+                ))
+                .collect::<::std::vec::Vec<::std::string::String>>()
+        };
+        assert_eq!(got.to_string(), want.to_string(), "input: {src}");
+    }
 }
 
 #[test]
-fn parses_field() {
-    assert_expr(quote!(config.names));
+fn list_string_rejects_unsupported_list_from_tokens() {
+    for src in [
+        quote!("a"),
+        quote!(1),
+        quote!(a + b),
+        quote!(vec!["a"]),
+        quote!((a, b)),
+        quote!(["a"; 3]),
+    ] {
+        let err = syn::parse2::<ListStringExpr>(src.clone()).err().unwrap();
+        assert!(
+            err.to_string().starts_with("expected an array,"),
+            "input: {src}, got: {err}"
+        );
+    }
 }
 
 #[test]
-fn parses_reference_to_field() {
-    assert_expr(quote!(&config.names));
+fn list_string_rejects_unsupported_item_from_tokens() {
+    for src in [
+        quote!([A]),
+        quote!([c.x]),
+        quote!([f()]),
+        quote!([c.m()]),
+        quote!([1]),
+        quote!([true]),
+        quote!(['a']),
+        quote!([b"a"]),
+        quote!([["a"]]),
+        quote!(["a", B]),
+    ] {
+        let err = syn::parse2::<ListStringExpr>(src.clone()).err().unwrap();
+        assert_eq!(err.to_string(), "expected a string literal", "input: {src}");
+    }
 }
 
 #[test]
-fn parses_function_call() {
-    assert_expr(quote!(get_names()));
-}
-
-#[test]
-fn parses_method_call() {
-    assert_expr(quote!(config.names()));
-}
-
-#[test]
-fn parses_reference_to_function_call() {
-    assert_expr(quote!(&get_names()));
-}
-
-#[test]
-fn parses_reference_to_method_call() {
-    assert_expr(quote!(&config.names()));
-}
-
-#[test]
-fn parses_mixed_array_items() {
-    assert_items(
-        quote!(["Alice", NAME, config.name, get_name(), config.name(), &name,]),
-        6,
-    );
-}
-
-#[test]
-fn rejects_integer_literal() {
-    assert!(parse(quote!([123])).is_err());
-}
-
-#[test]
-fn rejects_float_literal() {
-    assert!(parse(quote!([1.23])).is_err());
-}
-
-#[test]
-fn rejects_boolean_literal() {
-    assert!(parse(quote!([true])).is_err());
-}
-
-#[test]
-fn rejects_tuple() {
-    assert!(parse(quote!(("Alice", "Bob"))).is_err());
-}
-
-#[test]
-fn rejects_block() {
-    assert!(parse(quote!({ "Alice" })).is_err());
-}
-
-#[test]
-fn rejects_binary_expression() {
-    assert!(parse(quote!(names + other)).is_err());
-}
-
-#[test]
-fn rejects_invalid_array_item() {
-    assert!(parse(quote!(["Alice", 123])).is_err());
-}
-
-#[test]
-fn rejects_invalid_nested_reference() {
-    assert!(parse(quote!([&&123])).is_err());
-}
-
-#[test]
-fn generates_tokens_for_literals() {
-    let list = parse(quote!(["Alice", "Bob"])).unwrap();
-    let tokens = list.to_token_stream();
-
-    assert_eq!(
-        tokens.to_string(),
-        quote! {
-            ::std::vec::Vec::<::std::string::String>::from([
-                "Alice",
-                "Bob"
-            ])
-        }
-        .to_string()
-    );
-}
-
-#[test]
-fn generates_tokens_for_expressions() {
-    let list = parse(quote!(get_names())).unwrap();
-    let tokens = list.to_token_stream();
-
-    assert!(tokens.to_string().contains("IntoIterator"));
-    assert!(tokens.to_string().contains("Borrow"));
-    assert!(tokens.to_string().contains("String"));
-}
-
-#[test]
-fn generated_code_compiles_for_supported_types() {
-    let config = Config {
-        names: vec!["Alice".into(), "Bob".into()],
-    };
-
-    let cases: Vec<Vec<String>> = vec![
-        ListStringExpr::Items(vec![syn::parse_quote!("Alice"), syn::parse_quote!("Bob")])
-            .to_token_stream()
-            .to_string()
-            .parse()
-            .map(|_: proc_macro2::TokenStream| vec![])
-            .unwrap_or_default(),
-    ];
-
-    assert_eq!(get_names(), config.names);
-    assert_eq!(config.names(), &["Alice", "Bob"]);
-    assert_eq!(NAMES, &["Alice", "Bob"]);
-    let _ = cases;
+fn list_string_rejects_invalid_expr_from_str() {
+    for src in ["", "+", "a +", ",", "=> a", "struct"] {
+        // The error must be the one from `syn`, returned by `input.parse()?`.
+        let want = syn::parse_str::<syn::Expr>(src).err().unwrap();
+        let err = syn::parse_str::<ListStringExpr>(src).err().unwrap();
+        assert_eq!(err.to_string(), want.to_string(), "input: {src}");
+    }
 }

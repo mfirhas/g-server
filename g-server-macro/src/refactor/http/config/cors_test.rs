@@ -41,16 +41,20 @@ fn all_fields_in_any_order_are_emitted_in_struct_order() {
         quote!({
             #[allow(unused_mut)]
             let mut __cors = <::g_server::http::Cors as ::core::default::Default>::default();
-            __cors.allowed_origins =
-                ::std::vec::Vec::<::std::string::String>::from(["https://example.com"]);
+            __cors.allowed_origins = ::std::vec::Vec::<::std::string::String>::from([
+                ::std::string::String::from("https://example.com")
+            ]);
             __cors.allowed_methods = ::std::vec::Vec::<::g_server::http::Method>::from([
                 ::g_server::http::Method::GET,
                 ::g_server::http::Method::POST
             ]);
-            __cors.allowed_headers =
-                ::std::vec::Vec::<::std::string::String>::from(["content-type", "authorization"]);
-            __cors.exposed_headers =
-                ::std::vec::Vec::<::std::string::String>::from(["x-request-id"]);
+            __cors.allowed_headers = ::std::vec::Vec::<::std::string::String>::from([
+                ::std::string::String::from("content-type"),
+                ::std::string::String::from("authorization")
+            ]);
+            __cors.exposed_headers = ::std::vec::Vec::<::std::string::String>::from([
+                ::std::string::String::from("x-request-id")
+            ]);
             __cors.allow_credentials = ::core::convert::identity::<bool>(true);
             __cors.max_age = ::core::time::Duration::new(3600u64, 0u32);
             __cors
@@ -97,11 +101,10 @@ fn accepts_non_literal_values() {
 
     for want in [
         // Collection expressions
-        quote!(into_iter(config.origins)),
+        quote!(into_iter(::core::clone::Clone::clone(&(config.origins)))),
         quote!(into_iter(methods())),
         quote!(into_iter(&HEADERS)),
-        quote!(into_iter(config.exposed())),
-        // Boolean expression
+        quote!(into_iter(config.exposed())), // Boolean expression
         quote!(identity::<bool>(ALLOW)),
         // Duration expression
         quote!(let __g_server_duration_value = config::MAX_AGE),
@@ -164,7 +167,8 @@ fn repeated_keys_keep_the_last_value() {
         quote!({
             #[allow(unused_mut)]
             let mut __cors = <::g_server::http::Cors as ::core::default::Default>::default();
-            __cors.allowed_origins = ::std::vec::Vec::<::std::string::String>::from(["b"]);
+            __cors.allowed_origins =
+                ::std::vec::Vec::<::std::string::String>::from([::std::string::String::from("b")]);
             __cors.max_age = ::core::time::Duration::new(2u64, 0u32);
             __cors
         })

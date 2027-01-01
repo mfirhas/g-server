@@ -27,7 +27,7 @@ pub(crate) enum ListF64Expr {
 }
 
 /// Removes any leading `&` and parentheses.
-fn peel(mut expr: &Expr) -> &Expr {
+pub(crate) fn peel(mut expr: &Expr) -> &Expr {
     loop {
         expr = match expr {
             Expr::Reference(r) => &r.expr,
@@ -38,7 +38,7 @@ fn peel(mut expr: &Expr) -> &Expr {
 }
 
 /// Path, field, function call or method call.
-fn is_value(expr: &Expr) -> bool {
+pub(crate) fn is_value(expr: &Expr) -> bool {
     matches!(
         expr,
         Expr::Path(_) | Expr::Field(_) | Expr::Call(_) | Expr::MethodCall(_)

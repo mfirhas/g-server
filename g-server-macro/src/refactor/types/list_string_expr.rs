@@ -1,63 +1,32 @@
-use quote::{ToTokens, quote};
+use quote::{ToTokens, quote, quote_spanned};
 use syn::{
-    Expr, ExprLit, ExprUnary, Lit, LitStr, UnOp,
+    Expr, ExprLit, Lit, LitStr,
     parse::{Parse, ParseStream},
+    spanned::Spanned,
 };
 
-/// Parses list of strings.
+use super::list_f64_expr::{is_value, peel};
+
+/// Represents list of strings.
+///
+/// Parses:
+/// - Literal array of literal strings: `["a", "b", "c"]`.
+/// - Non-literal: path, field, function call, method call, reference; all containing iterable of strings.
 pub(crate) enum ListStringExpr {
-    /// Literal form: `["a", "b", "c"]` or `&["a", "b", "c"]`
-    /// Expr can be a string literal, path, field, function call, method call, or reference.
-    Items(Vec<Expr>),
+    /// Literal form: `["a", "b", "c"]` or `&["a", "b", "c"]`.
+    Items(Vec<LitStr>),
     /// Path, field, function call, method call, or a reference to an iterable of strings.
     Expr(Expr),
 }
 
-/// Removes any leading `&`.
-fn peel(mut expr: &Expr) -> &Expr {
-    while let Expr::Reference(r) = expr {
-        expr = &r.expr;
-    }
-    expr
-}
-
-/// Path, field, function call or method call.
-fn is_value(expr: &Expr) -> bool {
-    matches!(
-        expr,
-        Expr::Path(_) | Expr::Field(_) | Expr::Call(_) | Expr::MethodCall(_)
-    )
-}
-
-/// Validates one element.
-fn item(expr: &Expr) -> syn::Result<Expr> {
-    let expr = peel(expr).clone();
-
-    match &expr {
+/// Parses one array element, a string literal.
+fn element(expr: &Expr) -> syn::Result<LitStr> {
+    match peel(expr) {
         Expr::Lit(ExprLit {
-            lit: Lit::Str(_), ..
-        }) => {}
-        e if is_value(e) => {}
-        _ => {
-            return Err(syn::Error::new_spanned(
-                &expr,
-                "expected a string literal, path, field, function call, method call, or reference",
-            ));
-        }
+            lit: Lit::Str(lit), ..
+        }) => Ok(lit.clone()),
+        other => Err(syn::Error::new_spanned(other, "expected a string literal")),
     }
-
-    Ok(expr)
-}
-
-/// A string literal.
-fn is_literal(expr: &Expr) -> bool {
-    matches!(
-        peel(expr),
-        Expr::Lit(ExprLit {
-            lit: Lit::Str(_),
-            ..
-        })
-    )
 }
 
 impl ListStringExpr {
@@ -68,7 +37,7 @@ impl ListStringExpr {
             Expr::Array(array) => array
                 .elems
                 .iter()
-                .map(item)
+                .map(element)
                 .collect::<syn::Result<_>>()
                 .map(Self::Items),
             e if is_value(e) => Ok(Self::Expr(expr)),
@@ -81,40 +50,39 @@ impl ListStringExpr {
 
     fn to_tokens(&self) -> proc_macro2::TokenStream {
         match self {
-            Self::Items(items) => {
-                let items = items.iter().map(|item| {
-                    if is_literal(item) {
-                        quote!(#item)
-                    } else {
-                        // Accepts String, &String, str, and &str.
-                        quote!(
-                            ::std::string::String::from(
-                                ::core::borrow::Borrow::<str>::borrow(&(#item))
-                            )
-                        )
-                    }
-                });
-
-                quote!(::std::vec::Vec::<::std::string::String>::from([
-                    #(#items),*
-                ]))
-            }
-            // Accepts any IntoIterator of String or &String.
-            Self::Expr(expr) => quote! {
-                ::core::iter::IntoIterator::into_iter(#expr)
-                    .map(|__v| {
-                        ::std::string::String::from(
-                            ::core::borrow::Borrow::<str>::borrow(&__v)
-                        )
-                    })
-                    .collect::<::std::vec::Vec<::std::string::String>>()
+            Self::Items(items) => quote! {
+                ::std::vec::Vec::<::std::string::String>::from([
+                    #(::std::string::String::from(#items)),*
+                ])
             },
+            Self::Expr(expr) => {
+                let mut inner = expr;
+                while let Expr::Paren(p) = inner {
+                    inner = &p.expr;
+                }
+
+                // Variables and fields are cloned so the caller keeps them.
+                let source = match inner {
+                    Expr::Path(_) | Expr::Field(_) => {
+                        quote_spanned!(expr.span()=> ::core::clone::Clone::clone(&(#expr)))
+                    }
+                    _ => quote!(#expr),
+                };
+                // `AsRef<str>` accepts `String`, `&str` and references to them.
+                quote_spanned! {expr.span()=>
+                    ::core::iter::IntoIterator::into_iter(#source)
+                        .map(|__v| ::std::string::String::from(
+                            ::core::convert::AsRef::<str>::as_ref(&__v),
+                        ))
+                        .collect::<::std::vec::Vec<::std::string::String>>()
+                }
+            }
         }
     }
 }
 
 impl Parse for ListStringExpr {
-    fn parse(input: ParseStream<'_>) -> syn::Result<Self> {
+    fn parse(input: ParseStream) -> syn::Result<Self> {
         Self::parse(input)
     }
 }
