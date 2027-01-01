@@ -113,7 +113,7 @@ fn assert_runtime_expansion(input: proc_macro2::TokenStream) {
     let original: Expr = syn::parse2(input.clone()).unwrap();
 
     assert_eq!(
-        parsed.duration(),
+        parsed.get_lit(),
         None,
         "`{input}` is not known at compile time"
     );
@@ -172,11 +172,7 @@ fn accepts_strings() {
         let parsed = syn::parse2::<DurationExpr>(input.clone())
             .unwrap_or_else(|e| panic!("`{input}` should parse, got: {e}"));
 
-        assert_eq!(
-            parsed.duration(),
-            Some(want),
-            "wrong duration for `{input}`"
-        );
+        assert_eq!(parsed.get_lit(), Some(want), "wrong duration for `{input}`");
 
         let secs = want.as_secs();
         let nanos = want.subsec_nanos();
@@ -212,11 +208,7 @@ fn accepts_literals() {
         let parsed = syn::parse2::<DurationExpr>(input.clone())
             .unwrap_or_else(|e| panic!("`{input}` should parse, got: {e}"));
 
-        assert_eq!(
-            parsed.duration(),
-            Some(want),
-            "wrong duration for `{input}`"
-        );
+        assert_eq!(parsed.get_lit(), Some(want), "wrong duration for `{input}`");
 
         let secs = want.as_secs();
         let nanos = want.subsec_nanos();
@@ -242,11 +234,7 @@ fn accepts_parenthesized_literals() {
         let parsed = syn::parse2::<DurationExpr>(input.clone())
             .unwrap_or_else(|e| panic!("`{input}` should parse, got: {e}"));
 
-        assert_eq!(
-            parsed.duration(),
-            Some(want),
-            "wrong duration for `{input}`"
-        );
+        assert_eq!(parsed.get_lit(), Some(want), "wrong duration for `{input}`");
 
         let secs = want.as_secs();
         let nanos = want.subsec_nanos();

@@ -15,7 +15,7 @@ pub(super) const ERR_PARSE_DURATION_EXPR: &str = "expected a duration: a string 
 /// - Literal string: "1ms", "1" (default ms), "2s", "234us", "40m", "4h".
 /// - Literal integer: 1ms, 1 (default ms), 2s, 234us, 40m, 4h.
 /// - Non-literal: path, field, function call, method call, and reference,
-///   containing string values like the examples above.
+///   containing string values of above.
 ///
 /// Non-literals values are converted to Duration at runtime.
 #[derive(Debug, Clone)]
@@ -28,7 +28,7 @@ pub(crate) struct DurationExpr {
 
 impl DurationExpr {
     /// The duration, if it is known at compile time (literals only).
-    pub(crate) fn duration(&self) -> Option<Duration> {
+    pub(crate) fn get_lit(&self) -> Option<Duration> {
         self.lit
     }
 

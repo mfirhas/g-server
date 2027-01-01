@@ -48,7 +48,7 @@ fn parses_literal_intervals() {
         let rate_limit: RateLimit = syn::parse_str(input).unwrap();
         let interval = rate_limit.interval.as_ref().unwrap();
         assert_eq!(
-            interval.duration(),
+            interval.get_lit(),
             Some(Duration::from_millis(millis)),
             "{input}"
         );
@@ -67,7 +67,7 @@ fn parses_non_literal_intervals() {
     ] {
         let rate_limit: RateLimit = syn::parse_str(input).unwrap();
         let interval = rate_limit.interval.as_ref().unwrap();
-        assert_eq!(interval.duration(), None, "{input}");
+        assert_eq!(interval.get_lit(), None, "{input}");
         let output = rate_limit.to_token_stream().to_string();
         assert!(output.contains("is_zero"), "{input}");
     }
