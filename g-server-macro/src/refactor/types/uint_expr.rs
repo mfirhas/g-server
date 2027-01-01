@@ -9,6 +9,11 @@ use syn::{
 
 pub(super) const ERR_PARSE_UINT_EXPR: &str = "expected a uint literal, path, field access, function/method call, or reference giving a value convertible to u64";
 
+/// Represents Unsigned integers up to 64 bit.
+///
+/// Parses:
+/// - Literal unsigned numbers.
+/// - Non-literal: path, field, function call, method call, reference; all containing unsigned numbers.
 pub(crate) struct UIntExpr {
     expr: Expr,
     lit: Option<u64>,
@@ -23,8 +28,7 @@ impl UIntExpr {
         self.expr
     }
 
-    /// `Some(42)` if the input was an integer literal, otherwise `None`.
-    pub(crate) fn as_lit(&self) -> Option<u64> {
+    pub(crate) fn get_lit(&self) -> Option<u64> {
         self.lit
     }
 
@@ -33,25 +37,20 @@ impl UIntExpr {
 
         Self::validate(&expr)?;
 
-        let lit = Self::extract_lit(&expr)?;
+        let lit = Self::extract_lit(&expr);
         let span = expr.span();
         let mut inner = &expr;
         while let Expr::Paren(p) = inner {
             inner = &p.expr;
         }
-        let wrapped: Expr = match inner {
-            Expr::Lit(ExprLit {
-                lit: Lit::Int(i), ..
-            }) => {
-                let v = i.base10_parse::<u64>()?;
-                parse_quote_spanned! {span => #v }
-            }
+        let wrapped: Expr = match (lit, inner) {
+            (Some(v), _) => parse_quote_spanned! {span => #v },
             // `clone` turns `&T` into `T`, which is then converted
-            Expr::Reference(_) => parse_quote_spanned! {span =>
+            (None, Expr::Reference(_)) => parse_quote_spanned! {span =>
                 ::core::convert::Into::<u64>::into(::core::clone::Clone::clone(#inner))
             },
-            _ => parse_quote_spanned! {span =>
-                ::core::convert::Into::<u64>::into(#expr)
+            (None, _) => parse_quote_spanned! {span =>
+                ::core::convert::Into::<u64>::into(#inner)
             },
         };
 
@@ -60,7 +59,7 @@ impl UIntExpr {
 
     /// Extract the integer literal if the expression is `42`,
     /// looking through parens, so `(42)` is a literal too.
-    fn extract_lit(expr: &Expr) -> syn::Result<Option<u64>> {
+    fn extract_lit(expr: &Expr) -> Option<u64> {
         let mut inner = expr;
         while let Expr::Paren(p) = inner {
             inner = &p.expr;
@@ -68,8 +67,8 @@ impl UIntExpr {
         match inner {
             Expr::Lit(ExprLit {
                 lit: Lit::Int(i), ..
-            }) => i.base10_parse::<u64>().map(Some),
-            _ => Ok(None),
+            }) => i.base10_parse::<u64>().ok(),
+            _ => None,
         }
     }
 
@@ -94,16 +93,25 @@ impl UIntExpr {
             other => Err(syn::Error::new_spanned(other, ERR_PARSE_UINT_EXPR)),
         }
     }
+
+    fn to_tokens(&self) -> proc_macro2::TokenStream {
+        let span = self.expr.span();
+        let expr = &self.expr;
+
+        ::quote::quote_spanned! {span =>
+            #expr
+        }
+    }
 }
 
 impl Parse for UIntExpr {
     fn parse(input: ParseStream<'_>) -> syn::Result<Self> {
-        UIntExpr::parse(input)
+        Self::parse(input)
     }
 }
 
 impl ToTokens for UIntExpr {
     fn to_tokens(&self, tokens: &mut proc_macro2::TokenStream) {
-        self.expr.to_tokens(tokens);
+        tokens.extend(self.to_tokens());
     }
 }

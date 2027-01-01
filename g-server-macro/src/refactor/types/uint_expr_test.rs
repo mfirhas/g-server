@@ -57,17 +57,29 @@ fn non_literals_are_wrapped_in_into() {
         quote!(u64::from(x)),
         quote!(f(a, b)),
         quote!(<T as Trait>::count()),
-        // parentheses
-        quote!((count)),
-        quote!((count)),
-        quote!((obj.count)),
-        quote!((get_count())),
     ];
 
     for input in inputs {
         let parsed = syn::parse2::<UIntExpr>(input.clone())
             .unwrap_or_else(|e| panic!("`{input}` should parse, got: {e}"));
         let want: Expr = syn::parse_quote!(::core::convert::Into::<u64>::into(#input));
+        assert_eq!(parsed.as_expr(), &want, "wrong expansion for `{input}`");
+    }
+}
+
+#[test]
+fn parens_are_stripped_before_into() {
+    let cases = [
+        (quote!((count)), quote!(count)),
+        (quote!((count)), quote!(count)),
+        (quote!((obj.count)), quote!(obj.count)),
+        (quote!((get_count())), quote!(get_count())),
+    ];
+
+    for (input, inner) in cases {
+        let parsed = syn::parse2::<UIntExpr>(input.clone())
+            .unwrap_or_else(|e| panic!("`{input}` should parse, got: {e}"));
+        let want: Expr = syn::parse_quote!(::core::convert::Into::<u64>::into(#inner));
         assert_eq!(parsed.as_expr(), &want, "wrong expansion for `{input}`");
     }
 }
@@ -91,7 +103,7 @@ fn references_are_cloned_then_converted() {
         let want: Expr = syn::parse_quote!(
             ::core::convert::Into::<u64>::into(::core::clone::Clone::clone(#inner))
         );
-        assert_eq!(parsed.as_lit(), None, "`{input}`");
+        assert_eq!(parsed.get_lit(), None, "`{input}`");
         assert_eq!(parsed.as_expr(), &want, "wrong expansion for `{input}`");
     }
 }
@@ -232,42 +244,42 @@ fn interpolates_in_quote() {
 #[test]
 fn parses_uint_literal() {
     let ue: UIntExpr = syn::parse2(quote!(42)).unwrap();
-    assert_eq!(ue.as_lit(), Some(42));
+    assert_eq!(ue.get_lit(), Some(42));
     assert_eq!(quote!(#ue).to_string(), "42u64");
 }
 
 #[test]
 fn parses_zero_literal() {
     let ue: UIntExpr = syn::parse2(quote!(0)).unwrap();
-    assert_eq!(ue.as_lit(), Some(0));
+    assert_eq!(ue.get_lit(), Some(0));
     assert_eq!(quote!(#ue).to_string(), "0u64");
 }
 
 #[test]
 fn parses_hex_literal() {
     let ue: UIntExpr = syn::parse2(quote!(0xFF)).unwrap();
-    assert_eq!(ue.as_lit(), Some(255));
+    assert_eq!(ue.get_lit(), Some(255));
     assert_eq!(quote!(#ue).to_string(), "255u64");
 }
 
 #[test]
 fn parses_suffixed_literal() {
     let ue: UIntExpr = syn::parse2(quote!(42u64)).unwrap();
-    assert_eq!(ue.as_lit(), Some(42));
+    assert_eq!(ue.get_lit(), Some(42));
     assert_eq!(quote!(#ue).to_string(), "42u64");
 }
 
 #[test]
 fn parses_paren_literal() {
     let ue: UIntExpr = syn::parse2(quote!((42))).unwrap();
-    assert_eq!(ue.as_lit(), Some(42));
+    assert_eq!(ue.get_lit(), Some(42));
     assert_eq!(quote!(#ue).to_string(), "42u64");
 }
 
 #[test]
 fn parses_path() {
     let ue: UIntExpr = syn::parse2(quote!(NUMBER)).unwrap();
-    assert_eq!(ue.as_lit(), None);
+    assert_eq!(ue.get_lit(), None);
     assert_eq!(
         quote!(#ue).to_string(),
         ":: core :: convert :: Into :: < u64 > :: into (NUMBER)"
@@ -277,7 +289,7 @@ fn parses_path() {
 #[test]
 fn parses_qualified_path() {
     let ue: UIntExpr = syn::parse2(quote!(config::NUMBER)).unwrap();
-    assert_eq!(ue.as_lit(), None);
+    assert_eq!(ue.get_lit(), None);
     assert_eq!(
         quote!(#ue).to_string(),
         ":: core :: convert :: Into :: < u64 > :: into (config :: NUMBER)"
@@ -287,7 +299,7 @@ fn parses_qualified_path() {
 #[test]
 fn parses_field_access() {
     let ue: UIntExpr = syn::parse2(quote!(obj.field_uint64)).unwrap();
-    assert_eq!(ue.as_lit(), None);
+    assert_eq!(ue.get_lit(), None);
     assert_eq!(
         quote!(#ue).to_string(),
         ":: core :: convert :: Into :: < u64 > :: into (obj . field_uint64)"
@@ -297,7 +309,7 @@ fn parses_field_access() {
 #[test]
 fn parses_method_call() {
     let ue: UIntExpr = syn::parse2(quote!(obj.return_uint64())).unwrap();
-    assert_eq!(ue.as_lit(), None);
+    assert_eq!(ue.get_lit(), None);
     assert_eq!(
         quote!(#ue).to_string(),
         ":: core :: convert :: Into :: < u64 > :: into (obj . return_uint64 ())"
@@ -307,7 +319,7 @@ fn parses_method_call() {
 #[test]
 fn parses_function_call() {
     let ue: UIntExpr = syn::parse2(quote!(get_uint64())).unwrap();
-    assert_eq!(ue.as_lit(), None);
+    assert_eq!(ue.get_lit(), None);
     assert_eq!(
         quote!(#ue).to_string(),
         ":: core :: convert :: Into :: < u64 > :: into (get_uint64 ())"
@@ -317,7 +329,7 @@ fn parses_function_call() {
 #[test]
 fn parses_reference() {
     let ue: UIntExpr = syn::parse2(quote!(&NUMBER)).unwrap();
-    assert_eq!(ue.as_lit(), None);
+    assert_eq!(ue.get_lit(), None);
     assert_eq!(
         quote!(#ue).to_string(),
         ":: core :: convert :: Into :: < u64 > :: into (:: core :: clone :: Clone :: clone (& NUMBER))"
