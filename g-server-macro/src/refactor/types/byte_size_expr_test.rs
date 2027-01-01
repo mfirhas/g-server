@@ -38,7 +38,7 @@ fn accepts_strings() {
     for (input, want) in cases {
         let parsed = syn::parse2::<ByteSizeExpr>(input.clone())
             .unwrap_or_else(|e| panic!("`{input}` should parse, got: {e}"));
-        assert_eq!(parsed.size().unwrap(), want, "wrong size for `{input}`");
+        assert_eq!(parsed.get_lit().unwrap(), want, "wrong size for `{input}`");
     }
 }
 
@@ -71,7 +71,7 @@ fn accepts_literals() {
     for (input, want) in cases {
         let parsed = syn::parse2::<ByteSizeExpr>(input.clone())
             .unwrap_or_else(|e| panic!("`{input}` should parse, got: {e}"));
-        assert_eq!(parsed.size().unwrap(), want, "wrong size for `{input}`");
+        assert_eq!(parsed.get_lit().unwrap(), want, "wrong size for `{input}`");
     }
 }
 
@@ -100,7 +100,7 @@ fn units_are_case_insensitive() {
     for (input, want) in cases {
         let parsed = syn::parse2::<ByteSizeExpr>(input.clone())
             .unwrap_or_else(|e| panic!("`{input}` should parse, got: {e}"));
-        assert_eq!(parsed.size(), Some(want), "wrong size for `{input}`");
+        assert_eq!(parsed.get_lit(), Some(want), "wrong size for `{input}`");
     }
 }
 
@@ -116,7 +116,7 @@ fn accepts_parenthesized() {
     for (input, want) in cases {
         let parsed = syn::parse2::<ByteSizeExpr>(input.clone())
             .unwrap_or_else(|e| panic!("`{input}` should parse, got: {e}"));
-        assert_eq!(parsed.size().unwrap(), want, "wrong size for `{input}`");
+        assert_eq!(parsed.get_lit().unwrap(), want, "wrong size for `{input}`");
     }
 }
 
@@ -196,7 +196,7 @@ fn runtime_values_are_resolved_at_runtime() {
 
         // not known at compile time
         assert_eq!(
-            parsed.size(),
+            parsed.get_lit(),
             None,
             "`{input}` is not known at compile time"
         );
@@ -288,7 +288,7 @@ fn runtime_parentheses_are_dropped() {
         let parsed = syn::parse2::<ByteSizeExpr>(input.clone())
             .unwrap_or_else(|e| panic!("`{input}` should parse, got: {e}"));
         let direct = syn::parse2::<ByteSizeExpr>(inner.clone()).unwrap();
-        assert_eq!(parsed.size(), None, "`{input}`");
+        assert_eq!(parsed.get_lit(), None, "`{input}`");
         assert_eq!(
             parsed.as_expr(),
             direct.as_expr(),
@@ -301,7 +301,7 @@ fn runtime_parentheses_are_dropped() {
 fn literals_never_become_runtime_blocks() {
     for input in [quote!("10KiB"), quote!(10KiB), quote!(10), quote!((10KiB))] {
         let parsed = syn::parse2::<ByteSizeExpr>(input.clone()).unwrap();
-        assert!(parsed.size().is_some(), "`{input}`");
+        assert!(parsed.get_lit().is_some(), "`{input}`");
         assert!(
             matches!(parsed.as_expr(), Expr::Lit(_)),
             "`{input}` should expand to a literal"

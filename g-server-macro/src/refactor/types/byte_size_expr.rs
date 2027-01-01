@@ -9,6 +9,12 @@ use syn::{
 
 pub(super) const ERR_PARSE_BYTE_SIZE_EXPR: &str = "expected a byte size: a string like \"10KiB\", a literal like 10KiB (units: B, KiB, MiB, case-insensitive; default B), or a path, field access, or function/method call giving a u64 (bytes) or something convertible to a string like \"10KiB\"";
 
+/// Represents byte size in bytes, kibibytes, and mebibytes.
+///
+/// Parses:
+/// - Literal string: "1B", "2KiB", "40MiB", "500"(default to bytes).
+/// - Literal unquoted: 1B, 2KiB, 40MiB, 500(default to bytes).
+/// - Non-literal: path, field, function call, method call, reference; containing thing convertible to above string values.
 pub(crate) struct ByteSizeExpr {
     expr: Expr,
     lit: Option<u64>,
@@ -16,7 +22,7 @@ pub(crate) struct ByteSizeExpr {
 
 impl ByteSizeExpr {
     /// The size in bytes, known at compile time.
-    pub(crate) fn size(&self) -> Option<u64> {
+    pub(crate) fn get_lit(&self) -> Option<u64> {
         self.lit
     }
 
@@ -29,6 +35,19 @@ impl ByteSizeExpr {
 
     pub(crate) fn to_expr(self) -> Expr {
         self.expr
+    }
+
+    fn parse(input: ParseStream<'_>) -> syn::Result<Self> {
+        let expr: Expr = input
+            .parse()
+            .map_err(|e| syn::Error::new(e.span(), ERR_PARSE_BYTE_SIZE_EXPR))?;
+
+        let (expr, lit) = Self::convert(&expr)?;
+
+        let span = expr.span();
+        let expr: Expr = parse_quote_spanned! {span => #expr };
+
+        Ok(Self { expr, lit })
     }
 
     fn from_number_and_unit(n: u64, unit: &str) -> Result<u64, String> {
@@ -183,25 +202,25 @@ impl ByteSizeExpr {
             other => Err(syn::Error::new_spanned(other, ERR_PARSE_BYTE_SIZE_EXPR)),
         }
     }
+
+    fn to_tokens(&self) -> proc_macro2::TokenStream {
+        let span = self.expr.span();
+        let expr = &self.expr;
+
+        ::quote::quote_spanned! {span =>
+            #expr
+        }
+    }
 }
 
 impl Parse for ByteSizeExpr {
     fn parse(input: ParseStream<'_>) -> syn::Result<Self> {
-        let expr: Expr = input
-            .parse()
-            .map_err(|e| syn::Error::new(e.span(), ERR_PARSE_BYTE_SIZE_EXPR))?;
-
-        let (expr, lit) = Self::convert(&expr)?;
-
-        let span = expr.span();
-        let expr: Expr = parse_quote_spanned! {span => #expr };
-
-        Ok(Self { expr, lit })
+        Self::parse(input)
     }
 }
 
 impl ToTokens for ByteSizeExpr {
     fn to_tokens(&self, tokens: &mut proc_macro2::TokenStream) {
-        self.expr.to_tokens(tokens);
+        tokens.extend(self.to_tokens());
     }
 }
