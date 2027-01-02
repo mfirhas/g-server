@@ -1,7 +1,9 @@
 use ::quote::{ToTokens, quote};
+use quote::quote_spanned;
 use syn::{
     Expr, Path, Type, TypePath,
     parse::{Parse, ParseStream},
+    spanned::Spanned,
 };
 
 pub(crate) const ERR_PARSE_CONTEXT: &str =
@@ -15,7 +17,7 @@ pub(crate) const ERR_PARSE_CONTEXT: &str =
 /// pub trait GServerContext: Sized + Send + 'static {
 ///    type Error: std::fmt::Display + Send;
 ///
-///    fn init() -> impl std::future::Future<Output = Result<Self, Self::Error>> + Send;
+///    fn try_init() -> impl std::future::Future<Output = Result<Self, Self::Error>> + Send;
 /// }
 /// ```
 pub(crate) struct Context(TypePath);
@@ -55,20 +57,11 @@ impl Context {
     }
 
     /// Generates code returning `app_context`
-    pub(crate) fn context_init(&self) -> proc_macro2::TokenStream {
-        let context = self.as_type_path();
-        quote! {
-            let app_context = match <#context as ::g_server::GServerContext>::init().await {
-                Ok(app_context) => app_context,
-                Err(err) => return Err(err.to_string()),
-            };
-        }
-    }
-
     fn to_tokens(&self) -> proc_macro2::TokenStream {
-        let expr = &self.0;
+        let context = self.as_type_path();
+        let span = context.span();
 
-        ::quote::quote!(#expr)
+        quote_spanned! {span => <#context as ::g_server::GServerContext>::try_init().await}
     }
 }
 
