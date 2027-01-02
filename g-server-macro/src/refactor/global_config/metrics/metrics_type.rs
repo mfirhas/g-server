@@ -1,10 +1,15 @@
 use proc_macro2::{Span, TokenStream};
-use quote::{ToTokens, quote};
+use quote::{ToTokens, quote, quote_spanned};
 use syn::{
     Expr, ExprLit, ExprPath, Ident, Lit, LitStr,
     parse::{Parse, ParseStream},
+    spanned::Spanned,
 };
 
+/// Represents `metric_type`.
+///
+/// Parses
+///
 /// It parses into key `metric_type`:
 /// ```rust,ignore
 /// #[derive(Debug, Clone, Copy)]
@@ -88,12 +93,13 @@ impl MetricType {
         }) = expr
         {
             if let Ok(v) = variant(&s.value(), s.span()) {
-                return quote!(#ty::#v);
+                return quote_spanned!(s.span() => #ty::#v);
             }
         }
 
+        let span = expr.span();
         // Anything else: resolved when the generated code runs.
-        quote! {
+        quote_spanned! {span =>
             match ::core::convert::AsRef::<str>::as_ref(&(#expr)).trim() {
                 __s if __s.eq_ignore_ascii_case("gauge") => #ty::Gauge,
                 __s if __s.eq_ignore_ascii_case("counter") => #ty::Counter,
