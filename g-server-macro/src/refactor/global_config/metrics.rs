@@ -1,7 +1,8 @@
 use super::super::utils::consume_comma;
 use proc_macro2::TokenStream;
-use quote::{ToTokens, quote};
+use quote::{ToTokens, quote, quote_spanned};
 use syn::parse::{Parse, ParseStream};
+use syn::spanned::Spanned;
 use syn::{Ident, Token, braced};
 
 use super::super::types::{bool_expr::BoolExpr, duration_expr::DurationExpr, str_expr::StrExpr};
@@ -35,6 +36,10 @@ mod metrics_init_test;
 // --------------------------------------------- metrics --------------------------------------------
 // --------------------------------------------------------------------------------------------------
 
+/// Represents metrics config.
+///
+/// Parses metrics config's object.
+///
 /// Metrics config. Commas are optional, and a repeated key overwrites the earlier one.
 ///
 /// ```ignore
@@ -122,23 +127,27 @@ impl Metrics {
         let mut assigns: Vec<TokenStream> = Vec::new();
 
         if let Some(v) = &self.enable {
-            assigns.push(quote!(__metrics.enable = #v;));
+            assigns.push(quote_spanned!(v.span()=> __metrics.enable = #v;));
         }
         if let Some(v) = &self.system_metrics {
-            assigns.push(quote!(__metrics.system_metrics = #v;));
+            assigns.push(quote_spanned!(v.span()=> __metrics.system_metrics = #v;));
         }
         if let Some(v) = &self.app_metrics {
-            assigns.push(quote!(__metrics.app_metrics = #v;));
+            assigns.push(quote_spanned!(v.span()=> __metrics.app_metrics = #v;));
         }
         if let Some(v) = &self.prometheus {
-            assigns.push(quote!(__metrics.prometheus = #v;));
+            assigns.push(quote_spanned!(v.span()=> __metrics.prometheus = #v;));
         }
         if let Some(v) = &self.init_fn {
-            assigns.push(quote!(__metrics.init_fn = #v;));
+            assigns.push(quote_spanned!(v.span()=> __metrics.init_fn = #v;));
         }
+
         // `otel` is `Option<OTelMetrics>` in the target, so wrap it.
         if let Some(v) = &self.otel {
-            assigns.push(quote!(__metrics.otel = ::core::option::Option::Some(#v);));
+            assigns.push(quote_spanned! {
+                v.span()=>
+                __metrics.otel = ::core::option::Option::Some(#v);
+            });
         }
 
         quote! {{
@@ -256,34 +265,34 @@ impl OTelMetrics {
         let mut assigns: Vec<TokenStream> = Vec::new();
 
         if let Some(v) = &self.enable {
-            assigns.push(quote!(__otel.enable = #v;));
+            assigns.push(quote_spanned!(v.span()=> __otel.enable = #v;));
         }
         if let Some(v) = &self.endpoint {
-            assigns.push(quote!(__otel.endpoint = #v;));
+            assigns.push(quote_spanned!(v.span()=> __otel.endpoint = #v;));
         }
         if let Some(v) = &self.temporality {
-            assigns.push(quote!(__otel.temporality = #v;));
+            assigns.push(quote_spanned!(v.span()=> __otel.temporality = #v;));
         }
         if let Some(v) = &self.aggregation {
-            assigns.push(quote!(__otel.aggregation = #v;));
+            assigns.push(quote_spanned!(v.span()=> __otel.aggregation = #v;));
         }
         if let Some(v) = &self.transport {
-            assigns.push(quote!(__otel.transport = #v;));
+            assigns.push(quote_spanned!(v.span()=> __otel.transport = #v;));
         }
         if let Some(v) = &self.headers {
-            assigns.push(quote!(__otel.headers = #v;));
+            assigns.push(quote_spanned!(v.span()=> __otel.headers = #v;));
         }
         if let Some(v) = &self.resource_attributes {
-            assigns.push(quote!(__otel.resource_attributes = #v;));
+            assigns.push(quote_spanned!(v.span()=> __otel.resource_attributes = #v;));
         }
         if let Some(v) = &self.scheduled_delay {
-            assigns.push(quote!(__otel.scheduled_delay = #v;));
+            assigns.push(quote_spanned!(v.span()=> __otel.scheduled_delay = #v;));
         }
         if let Some(v) = &self.export_timeout {
-            assigns.push(quote!(__otel.export_timeout = #v;));
+            assigns.push(quote_spanned!(v.span()=> __otel.export_timeout = #v;));
         }
         if let Some(v) = &self.flush_timeout {
-            assigns.push(quote!(__otel.flush_timeout = #v;));
+            assigns.push(quote_spanned!(v.span()=> __otel.flush_timeout = #v;));
         }
 
         quote! {{
