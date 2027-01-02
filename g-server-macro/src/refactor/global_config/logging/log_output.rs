@@ -1,8 +1,9 @@
 use proc_macro2::TokenStream;
-use quote::{ToTokens, quote};
+use quote::{ToTokens, quote, quote_spanned};
 use syn::{
     Expr, ExprLit, ExprPath, Ident, Lit, LitStr,
     parse::{Parse, ParseStream},
+    spanned::Spanned,
 };
 
 /// Accepted outputs:
@@ -75,6 +76,7 @@ impl LogOutput {
     /// ```
     fn to_tokens(&self) -> proc_macro2::TokenStream {
         let expr = &self.0;
+        let span = expr.span();
         let ty = quote!(::g_server::__gen::config::logging::LogOutput);
 
         // Literal (bare or quoted): resolved now.
@@ -89,7 +91,7 @@ impl LogOutput {
         }
 
         // Anything else: resolved when the generated code runs.
-        quote! {
+        quote_spanned! {span =>
             match ::core::convert::AsRef::<str>::as_ref(&(#expr)) {
                 __s if __s.trim().eq_ignore_ascii_case("stdout") => #ty::StdOut,
                 __s if __s.trim().eq_ignore_ascii_case("stderr") => #ty::StdErr,

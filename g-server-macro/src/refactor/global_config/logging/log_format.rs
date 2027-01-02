@@ -1,8 +1,9 @@
 use proc_macro2::{Span, TokenStream};
-use quote::{ToTokens, quote};
+use quote::{ToTokens, quote, quote_spanned};
 use syn::{
     Expr, ExprLit, ExprPath, Ident, Lit, LitStr,
     parse::{Parse, ParseStream},
+    spanned::Spanned,
 };
 
 /// Accepted formats:
@@ -75,6 +76,7 @@ impl LogFormat {
     /// ```
     fn to_tokens(&self) -> proc_macro2::TokenStream {
         let expr = &self.0;
+        let span = expr.span();
         let ty = quote!(::g_server::__gen::config::logging::LogFormat);
 
         // Literal (bare or quoted): already validated in `parse`, emit the variant directly.
@@ -88,7 +90,7 @@ impl LogFormat {
         }
 
         // Anything else: resolved when the generated code runs.
-        quote! {
+        quote_spanned! {span =>
             match ::core::convert::AsRef::<str>::as_ref(&(#expr)).trim() {
                 __s if __s.eq_ignore_ascii_case("default") => #ty::Default,
                 __s if __s.eq_ignore_ascii_case("pretty") => #ty::Pretty,

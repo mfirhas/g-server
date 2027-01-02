@@ -339,3 +339,30 @@ fn parsing_stops_before_a_comma() {
     );
     assert!(b.to_token_stream().to_string().starts_with("match"));
 }
+
+// ---- as_expr ----
+
+#[test]
+fn as_expr_returns_parsed_expression() {
+    let cases = [
+        ("stdout", quote!("stdout")),
+        ("stderr", quote!("stderr")),
+        ("\"logs/app.log\"", quote!("logs/app.log")),
+        ("LOG_FILE", quote!(LOG_FILE)),
+        ("config::OUTPUT", quote!(config::OUTPUT)),
+        ("cfg.output", quote!(cfg.output)),
+        ("get_output()", quote!(get_output())),
+        ("cfg.output()", quote!(cfg.output())),
+        ("&output", quote!(&output)),
+    ];
+
+    for (src, expected) in cases {
+        let output: LogOutput = syn::parse_str(src).unwrap();
+
+        assert_eq!(
+            output.as_expr().to_token_stream().to_string(),
+            expected.to_string(),
+            "{src}"
+        );
+    }
+}

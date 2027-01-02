@@ -1,7 +1,8 @@
-use quote::ToTokens;
+use quote::{ToTokens, quote_spanned};
 use syn::{
     Expr, Path,
     parse::{Parse, ParseStream},
+    spanned::Spanned,
 };
 
 /// Path to the user's async init function:
@@ -24,9 +25,17 @@ pub(crate) struct LogInitFn(Expr);
 impl LogInitFn {
     fn parse(input: ParseStream<'_>) -> syn::Result<Self> {
         let path: Path = input.parse()?;
+        let span = path.span();
         Ok(Self(
-            syn::parse_quote!(|params| ::std::boxed::Box::pin(#path(params))),
+            syn::parse_quote_spanned!(span => |params| ::std::boxed::Box::pin(#path(params))),
         ))
+    }
+
+    fn to_tokens(&self) -> proc_macro2::TokenStream {
+        let expr = &self.0;
+        let span = expr.span();
+
+        quote_spanned! {span => #expr}
     }
 }
 
@@ -38,6 +47,6 @@ impl Parse for LogInitFn {
 
 impl ToTokens for LogInitFn {
     fn to_tokens(&self, tokens: &mut proc_macro2::TokenStream) {
-        self.0.to_tokens(tokens);
+        tokens.extend(self.to_tokens());
     }
 }
