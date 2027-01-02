@@ -1,6 +1,6 @@
 use super::super::utils::consume_comma;
 use proc_macro2::{Span, TokenStream};
-use quote::{ToTokens, quote};
+use quote::{ToTokens, quote, quote_spanned};
 use syn::parse::{Parse, ParseStream};
 use syn::spanned::Spanned;
 use syn::{Expr, ExprCall, ExprLit, ExprPath, Ident, Lit, LitStr, Path, Token, braced};
@@ -14,7 +14,9 @@ use super::super::types::bool_expr::BoolExpr;
 use super::logging::set_field; // in logging.rs: `pub(super) fn set_field`
 use super::logging::{LogFormat, LogLevel, LogOutput, LogTimeOffset};
 
-/// Tracing configs
+/// Represents tracing configs.
+///
+/// Parses tracing config's object.
 ///
 /// Each of fields already implemented `Parse` and `ToTokens`.
 ///
@@ -150,29 +152,33 @@ impl Tracing {
         let mut assigns: Vec<TokenStream> = Vec::new();
 
         if let Some(v) = &self.enable {
-            assigns.push(quote!(__tracing.enable = #v;));
+            assigns.push(quote_spanned!(v.span()=> __tracing.enable = #v;));
         }
         if let Some(v) = &self.level {
-            assigns.push(quote!(__tracing.level = #v;));
+            assigns.push(quote_spanned!(v.span()=> __tracing.level = #v;));
         }
         if let Some(v) = &self.format {
-            assigns.push(quote!(__tracing.format = #v;));
+            assigns.push(quote_spanned!(v.span()=> __tracing.format = #v;));
         }
         if let Some(v) = &self.time_offset {
-            assigns.push(quote!(__tracing.time_offset = #v;));
+            assigns.push(quote_spanned!(v.span()=> __tracing.time_offset = #v;));
         }
         if let Some(v) = &self.target {
-            assigns.push(quote!(__tracing.target = #v;));
+            assigns.push(quote_spanned!(v.span()=> __tracing.target = #v;));
         }
         if let Some(v) = &self.capture_log {
-            assigns.push(quote!(__tracing.capture_log = #v;));
+            assigns.push(quote_spanned!(v.span()=> __tracing.capture_log = #v;));
         }
         if let Some(v) = &self.correlation_id {
-            assigns.push(quote!(__tracing.correlation_id = #v;));
+            assigns.push(quote_spanned!(v.span()=> __tracing.correlation_id = #v;));
         }
+
         // `otel` is `Option<OTelTracing>` in the target, so wrap it.
         if let Some(v) = &self.otel {
-            assigns.push(quote!(__tracing.otel = ::core::option::Option::Some(#v);));
+            assigns.push(quote_spanned! {
+                v.span()=>
+                __tracing.otel = ::core::option::Option::Some(#v);
+            });
         }
 
         quote! {{
@@ -335,14 +341,16 @@ impl CorrelationId {
         if let Expr::Call(ExprCall { func, args, .. }) = expr {
             if is_custom_callee(func) {
                 if let Some(Expr::Path(ExprPath { path, .. })) = args.first() {
-                    return quote!(#ty::new_custom(#path));
+                    return quote_spanned! {expr.span()=>
+                        #ty::new_custom(#path)
+                    };
                 }
             }
         }
 
         // Anything else: resolved when the generated code runs.
         // A function path can't come from a string, so `custom(..)` must be a literal.
-        quote! {
+        quote_spanned! {expr.span()=>
             match ::core::convert::AsRef::<str>::as_ref(&(#expr))
                 .trim()
                 .to_ascii_lowercase()
@@ -481,43 +489,43 @@ impl OTelTracing {
         let mut assigns: Vec<TokenStream> = Vec::new();
 
         if let Some(v) = &self.enable {
-            assigns.push(quote!(__otel.enable = #v;));
+            assigns.push(quote_spanned!(v.span()=> __otel.enable = #v;));
         }
         if let Some(v) = &self.endpoint {
-            assigns.push(quote!(__otel.endpoint = #v;));
+            assigns.push(quote_spanned!(v.span()=> __otel.endpoint = #v;));
         }
         if let Some(v) = &self.sampling_strategy {
-            assigns.push(quote!(__otel.sampling_strategy = #v;));
+            assigns.push(quote_spanned!(v.span()=> __otel.sampling_strategy = #v;));
         }
         if let Some(v) = &self.distributed {
-            assigns.push(quote!(__otel.distributed = #v;));
+            assigns.push(quote_spanned!(v.span()=> __otel.distributed = #v;));
         }
         if let Some(v) = &self.transport {
-            assigns.push(quote!(__otel.transport = #v;));
+            assigns.push(quote_spanned!(v.span()=> __otel.transport = #v;));
         }
         if let Some(v) = &self.headers {
-            assigns.push(quote!(__otel.headers = #v;));
+            assigns.push(quote_spanned!(v.span()=> __otel.headers = #v;));
         }
         if let Some(v) = &self.resource_attributes {
-            assigns.push(quote!(__otel.resource_attributes = #v;));
+            assigns.push(quote_spanned!(v.span()=> __otel.resource_attributes = #v;));
         }
         if let Some(v) = &self.buffered {
-            assigns.push(quote!(__otel.buffered = #v;));
+            assigns.push(quote_spanned!(v.span()=> __otel.buffered = #v;));
         }
         if let Some(v) = &self.scheduled_delay {
-            assigns.push(quote!(__otel.scheduled_delay = #v;));
+            assigns.push(quote_spanned!(v.span()=> __otel.scheduled_delay = #v;));
         }
         if let Some(v) = &self.export_timeout {
-            assigns.push(quote!(__otel.export_timeout = #v;));
+            assigns.push(quote_spanned!(v.span()=> __otel.export_timeout = #v;));
         }
         if let Some(v) = &self.max_queue_size {
-            assigns.push(quote!(__otel.max_queue_size = #v;));
+            assigns.push(quote_spanned!(v.span()=> __otel.max_queue_size = #v;));
         }
         if let Some(v) = &self.max_export_batch_size {
-            assigns.push(quote!(__otel.max_export_batch_size = #v;));
+            assigns.push(quote_spanned!(v.span()=> __otel.max_export_batch_size = #v;));
         }
         if let Some(v) = &self.flush_timeout {
-            assigns.push(quote!(__otel.flush_timeout = #v;));
+            assigns.push(quote_spanned!(v.span()=> __otel.flush_timeout = #v;));
         }
 
         quote! {{
