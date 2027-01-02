@@ -1,9 +1,10 @@
 use super::super::types::{bool_expr::BoolExpr, duration_expr::DurationExpr};
-use quote::{ToTokens, quote};
+use quote::{ToTokens, quote, quote_spanned};
 use syn::{
     Expr, Path, Token,
     parse::{Parse, ParseStream},
     punctuated::Punctuated,
+    spanned::Spanned,
 };
 
 /// Represents graceful shutdown configs.
@@ -66,12 +67,23 @@ impl GracefulShutdown {
     }
 
     fn to_tokens(&self) -> proc_macro2::TokenStream {
-        let enable = self.enable.as_ref().map(|v| quote! { gs.enable = #v; });
-        let timeout = self.timeout.as_ref().map(|v| quote! { gs.timeout = #v; });
-        let cleanup_fns = self
-            .cleanup_fns
-            .as_ref()
-            .map(|v| quote! { gs.cleanup_fns = #v; });
+        let enable = self.enable.as_ref().map(|v| {
+            quote_spanned! {v.span()=>
+                gs.enable = #v;
+            }
+        });
+
+        let timeout = self.timeout.as_ref().map(|v| {
+            quote_spanned! {v.span()=>
+                gs.timeout = #v;
+            }
+        });
+
+        let cleanup_fns = self.cleanup_fns.as_ref().map(|v| {
+            quote_spanned! {v.span()=>
+                gs.cleanup_fns = #v;
+            }
+        });
 
         quote! {
             {
