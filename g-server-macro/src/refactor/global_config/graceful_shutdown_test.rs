@@ -92,6 +92,28 @@ fn field_order_does_not_matter() {
 }
 
 #[test]
+fn field_order_does_not_matter_invalid_timeout() {
+    let gs = parse_err(&format!(
+        "{{ cleanup_fns: [a], enable: false, timeout: 234ps }}"
+    ));
+    assert!(gs.contains("unknown duration unit `ps`, expected one of: us, ms, s, m, h"));
+}
+
+#[test]
+fn field_order_does_not_matter_invalid_cleanup_fns() {
+    parse_err(&format!(
+        "{{ cleanup_fns: [a b::c], enable: false, timeout: 234ps }}"
+    ));
+}
+
+#[test]
+fn field_order_does_not_matter_invalid_delimiter() {
+    parse_err(&format!(
+        "{{ cleanup_fns: [a, b::c], enable: false. timeout: 234ps }}"
+    ));
+}
+
+#[test]
 fn trailing_comma_is_accepted() {
     let gs = parse_ok("{ enable: true, cleanup_fns: [a], }");
     assert!(gs.enable.is_some());

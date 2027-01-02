@@ -6,15 +6,15 @@ use syn::{
     punctuated::Punctuated,
 };
 
-/// `graceful_shutdown` parser.
+/// Represents graceful shutdown configs.
 ///
-/// Parses graceful shutdown configs.
+/// Parses `graceful_shutdown` config object.
 ///
 /// ```ignore
 /// graceful_shutdown: {
-///     enable: bool,
-///     timeout: duration,
-///     cleanup_fns: [async_fn1, path::async_fn2, ...],
+///     enable: bool, // native boolean
+///     timeout: duration, // DurationExpr
+///     cleanup_fns: [async_fn1, path::async_fn2, ...], // list of async function: `fn(deps: Vec<std::sync::Arc<dyn std::any::Any + Send + Sync>>) -> ()`
 /// }
 /// ```
 #[derive(Debug, Clone, Default)]
