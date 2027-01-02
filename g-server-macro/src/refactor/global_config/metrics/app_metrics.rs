@@ -1,8 +1,9 @@
 use proc_macro2::TokenStream;
-use quote::{ToTokens, quote};
+use quote::{ToTokens, quote, quote_spanned};
 use syn::{
     Ident, Token, braced,
     parse::{Parse, ParseStream},
+    spanned::Spanned,
 };
 
 use super::super::super::types::bool_expr::BoolExpr;
@@ -10,6 +11,10 @@ use super::super::super::types::str_expr::StrExpr;
 use super::super::super::utils::consume_comma;
 use super::metrics_type::MetricType;
 
+/// Represents metrics app config.
+///
+/// Parses `app_metrics` config's object.
+///
 /// Parses(after `app_metrics:`):
 /// ```ignore
 /// app_metrics: {
@@ -98,23 +103,23 @@ impl AppMetrics {
         let request_latency = self
             .request_latency
             .as_ref()
-            .map(|m| m.assignments(quote!(__app.request_latency)));
+            .map(|m| m.assignments(quote_spanned!(m.span() => __app.request_latency)));
         let requests_count = self
             .requests_count
             .as_ref()
-            .map(|m| m.assignments(quote!(__app.requests_count)));
+            .map(|m| m.assignments(quote_spanned!(m.span() => __app.requests_count)));
         let active_requests = self
             .active_requests
             .as_ref()
-            .map(|m| m.assignments(quote!(__app.active_requests)));
+            .map(|m| m.assignments(quote_spanned!(m.span() => __app.active_requests)));
         let request_body_size = self
             .request_body_size
             .as_ref()
-            .map(|m| m.assignments(quote!(__app.request_body_size)));
+            .map(|m| m.assignments(quote_spanned!(m.span() => __app.request_body_size)));
         let response_body_size = self
             .response_body_size
             .as_ref()
-            .map(|m| m.assignments(quote!(__app.response_body_size)));
+            .map(|m| m.assignments(quote_spanned!(m.span() => __app.response_body_size)));
 
         quote! {{
             let mut __app = <::g_server::__gen::config::metrics::AppMetrics
@@ -198,15 +203,15 @@ impl AppMetricsConfig {
         let name = self
             .name
             .as_ref()
-            .map(|v| quote!(#target.name = ::core::convert::Into::into(#v);));
+            .map(|v| quote_spanned!(v.span() => #target.name = ::core::convert::Into::into(#v);));
         let metric_type = self
             .metric_type
             .as_ref()
-            .map(|v| quote!(#target.metric_type = #v;));
+            .map(|v| quote_spanned!(v.span() => #target.metric_type = #v;));
         let label_name = self
             .label_name
             .as_ref()
-            .map(|l| l.assignments(quote!(#target.label_name)));
+            .map(|l| l.assignments(quote_spanned!(l.span() => #target.label_name)));
 
         quote! {
             #enable
@@ -291,15 +296,15 @@ impl LabelName {
         let method = self
             .method
             .as_ref()
-            .map(|v| quote!(#target.method = ::core::convert::Into::into(#v);));
+            .map(|v| quote_spanned!(v.span() => #target.method = ::core::convert::Into::into(#v);));
         let route = self
             .route
             .as_ref()
-            .map(|v| quote!(#target.route = ::core::convert::Into::into(#v);));
+            .map(|v| quote_spanned!(v.span() => #target.route = ::core::convert::Into::into(#v);));
         let status = self
             .status
             .as_ref()
-            .map(|v| quote!(#target.status = ::core::convert::Into::into(#v);));
+            .map(|v| quote_spanned!(v.span() => #target.status = ::core::convert::Into::into(#v);));
 
         quote! {
             #method
