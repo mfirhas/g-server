@@ -1,7 +1,8 @@
 use super::super::utils::consume_comma;
 use proc_macro2::TokenStream;
-use quote::{ToTokens, quote};
+use quote::{ToTokens, quote, quote_spanned};
 use syn::parse::{Parse, ParseStream};
+use syn::spanned::Spanned;
 use syn::{Ident, Token, braced};
 
 use crate::refactor::types::{
@@ -38,11 +39,13 @@ pub(crate) fn set_field<T: Parse>(slot: &mut Option<T>, input: ParseStream<'_>) 
     Ok(())
 }
 
-/// Logging config:
+/// Represents logging config.
+///
+/// Parses logging config's object.
 ///
 /// # Example:
 ///
-/// *Note: commas are optional
+/// *Note: comma delimiters are optional
 ///
 /// ```ignore
 /// logging: {
@@ -168,26 +171,30 @@ impl Logging {
         let mut assigns: Vec<TokenStream> = Vec::new();
 
         if let Some(v) = &self.enable {
-            assigns.push(quote!(__logging.enable = #v;));
+            assigns.push(quote_spanned!(v.span()=> __logging.enable = #v;));
         }
         if let Some(v) = &self.level {
-            assigns.push(quote!(__logging.level = #v;));
+            assigns.push(quote_spanned!(v.span()=> __logging.level = #v;));
         }
         if let Some(v) = &self.format {
-            assigns.push(quote!(__logging.format = #v;));
+            assigns.push(quote_spanned!(v.span()=> __logging.format = #v;));
         }
         if let Some(v) = &self.time_offset {
-            assigns.push(quote!(__logging.time_offset = #v;));
+            assigns.push(quote_spanned!(v.span()=> __logging.time_offset = #v;));
         }
         if let Some(v) = &self.target {
-            assigns.push(quote!(__logging.target = #v;));
+            assigns.push(quote_spanned!(v.span()=> __logging.target = #v;));
         }
         if let Some(v) = &self.init_fn {
-            assigns.push(quote!(__logging.init_fn = #v;));
+            assigns.push(quote_spanned!(v.span()=> __logging.init_fn = #v;));
         }
+
         // `otel` is `Option<OTelLogging>` in the target, so wrap it.
         if let Some(v) = &self.otel {
-            assigns.push(quote!(__logging.otel = ::core::option::Option::Some(#v);));
+            assigns.push(quote_spanned! {
+                v.span()=>
+                __logging.otel = ::core::option::Option::Some(#v);
+            });
         }
 
         quote! {{
@@ -312,37 +319,37 @@ impl OTelLogging {
         let mut assigns: Vec<TokenStream> = Vec::new();
 
         if let Some(v) = &self.enable {
-            assigns.push(quote!(__otel.enable = #v;));
+            assigns.push(quote_spanned!(v.span()=> __otel.enable = #v;));
         }
         if let Some(v) = &self.endpoint {
-            assigns.push(quote!(__otel.endpoint = #v;));
+            assigns.push(quote_spanned!(v.span()=> __otel.endpoint = #v;));
         }
         if let Some(v) = &self.transport {
-            assigns.push(quote!(__otel.transport = #v;));
+            assigns.push(quote_spanned!(v.span()=> __otel.transport = #v;));
         }
         if let Some(v) = &self.headers {
-            assigns.push(quote!(__otel.headers = #v;));
+            assigns.push(quote_spanned!(v.span()=> __otel.headers = #v;));
         }
         if let Some(v) = &self.resource_attributes {
-            assigns.push(quote!(__otel.resource_attributes = #v;));
+            assigns.push(quote_spanned!(v.span()=> __otel.resource_attributes = #v;));
         }
         if let Some(v) = &self.buffered {
-            assigns.push(quote!(__otel.buffered = #v;));
+            assigns.push(quote_spanned!(v.span()=> __otel.buffered = #v;));
         }
         if let Some(v) = &self.scheduled_delay {
-            assigns.push(quote!(__otel.scheduled_delay = #v;));
+            assigns.push(quote_spanned!(v.span()=> __otel.scheduled_delay = #v;));
         }
         if let Some(v) = &self.export_timeout {
-            assigns.push(quote!(__otel.export_timeout = #v;));
+            assigns.push(quote_spanned!(v.span()=> __otel.export_timeout = #v;));
         }
         if let Some(v) = &self.max_queue_size {
-            assigns.push(quote!(__otel.max_queue_size = #v;));
+            assigns.push(quote_spanned!(v.span()=> __otel.max_queue_size = #v;));
         }
         if let Some(v) = &self.max_export_batch_size {
-            assigns.push(quote!(__otel.max_export_batch_size = #v;));
+            assigns.push(quote_spanned!(v.span()=> __otel.max_export_batch_size = #v;));
         }
         if let Some(v) = &self.flush_timeout {
-            assigns.push(quote!(__otel.flush_timeout = #v;));
+            assigns.push(quote_spanned!(v.span()=> __otel.flush_timeout = #v;));
         }
 
         quote! {{
