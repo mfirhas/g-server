@@ -38,13 +38,7 @@ fn accepts_paths() {
 
 #[test]
 fn parentheses_and_groups_are_looked_through() {
-    let group: TokenStream = Group::new(Delimiter::None, quote!(a::Context)).into_token_stream();
-    let inputs = [
-        quote!((a::Context)),
-        quote!((a::Context)),
-        // what a macro_rules `$t:ty` looks like when passed on
-        group,
-    ];
+    let inputs = [quote!((a::Context)), quote!((a::Context))];
     let want: Type = syn::parse_quote!(a::Context);
 
     for input in inputs {

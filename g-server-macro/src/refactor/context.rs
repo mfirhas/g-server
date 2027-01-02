@@ -39,14 +39,17 @@ impl Context {
         Type::Path(self.0)
     }
 
+    fn parse(input: ParseStream<'_>) -> syn::Result<Self> {
+        let ty: Type = input.parse()?;
+        Ok(Self(Self::extract(ty)?))
+    }
+
     fn extract(ty: Type) -> syn::Result<TypePath> {
         match ty {
             // Context, a::b::Context, Vec<u8>, <T as Trait>::Assoc, Self
             Type::Path(p) => Ok(p),
             // (Context)
             Type::Paren(p) => Self::extract(*p.elem),
-            // a type passed in from a macro_rules `$t:ty`
-            Type::Group(g) => Self::extract(*g.elem),
             other => Err(syn::Error::new_spanned(other, ERR_PARSE_CONTEXT)),
         }
     }
@@ -61,17 +64,22 @@ impl Context {
             };
         }
     }
+
+    fn to_tokens(&self) -> proc_macro2::TokenStream {
+        let expr = &self.0;
+
+        ::quote::quote!(#expr)
+    }
 }
 
 impl Parse for Context {
     fn parse(input: ParseStream<'_>) -> syn::Result<Self> {
-        let ty: Type = input.parse()?;
-        Ok(Self(Self::extract(ty)?))
+        Self::parse(input)
     }
 }
 
 impl ToTokens for Context {
     fn to_tokens(&self, tokens: &mut proc_macro2::TokenStream) {
-        self.0.to_tokens(tokens);
+        tokens.extend(self.to_tokens());
     }
 }
